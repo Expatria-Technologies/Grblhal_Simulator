@@ -1,0 +1,38 @@
+; P391.macro - return a tool to the rack of the virtual machine
+;
+;   #4900 = tool number
+;   #4901 = pocket number
+;   #4905 = 1: M61 Q0 at the end (called from $TCADD and $TCRETURN)
+;
+; Geometry parameters are set by P200.macro.
+; Position 1 - 2 - 3 [open drawbar] - 4
+;
+; The drawbar stays open while the spindle is empty. Closed without a tool it
+; goes past the clamping position, the tool present sensor reads "no tool", and
+; $DRBC then stops the machine when that sensor is enabled (bit 1 of $961).
+
+#<y> = [#4921 + [#4901 - 1] * #4940]
+
+; Safe position
+G53 G0 Z#4922
+G53 G0 X#4920
+G53 G0 Y#<y>
+
+; Down in front of the fork, then into it and release
+G53 G1 X#4923 Z#4925 F#4932
+G53 G1 X#4926 Z#4928 F#4932
+G4 P0
+$DRBO
+G4 P0
+
+; Up and back
+G53 G1 X#4929 Z#4931 F#4932
+G53 G0 X#4920 Z#4922
+G4 P0
+
+o200 if [#4905 EQ 1]
+  #4905 = 0
+  M61 Q0
+o200 endif
+
+M99

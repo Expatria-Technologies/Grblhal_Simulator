@@ -19,6 +19,9 @@ add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/.. simulator)
 
 target_sources(grblHAL_sim PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/flexihal_board.c
+    ${CMAKE_CURRENT_LIST_DIR}/machine/main.c
+    ${CMAKE_CURRENT_LIST_DIR}/machine/machine.c
+    ${CMAKE_CURRENT_LIST_DIR}/machine/web.c
     ${FLEXIHAL_ATC_DIR}/flexihal_atc.c
     ${FLEXIHAL_ATC_DIR}/tooltable.c
     ${CMAKE_CURRENT_LIST_DIR}/sienci-atci-plugin/sienci-atci-plugin.c
@@ -31,7 +34,10 @@ target_compile_definitions(grblHAL_sim PRIVATE
     BOARD_FLEXI_HAL=1
 )
 # main.c mounts the -d directory, flexihal_board.c adds the plugins there
-target_link_options(grblHAL_sim PRIVATE -Wl,--wrap=fs_posix_mount)
+# machine/main.c handles the options of the virtual machine. strtok, vfs_read, vfs_write: see flexihal_board.c
+target_link_options(grblHAL_sim PRIVATE -Wl,--wrap=fs_posix_mount -Wl,--wrap=main -Wl,--wrap=strtok -Wl,--wrap=vfs_read -Wl,--wrap=vfs_write)
+# A driver.h that adds YMODEM to the SD card plugin
+target_include_directories(grblHAL_sim BEFORE PRIVATE ${CMAKE_CURRENT_LIST_DIR}/machine/include)
 set_target_properties(grblHAL_sim PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
 
@@ -46,3 +52,50 @@ add_custom_target(sd
         ${FLEXIHAL_ATC_DIR}/controller_macros/P393.macro
         ${CMAKE_BINARY_DIR}/sd)
 add_dependencies(grblHAL_sim sd)
+
+# The virtual machine (--web). Its SD card has the real macros of the plugin,
+# only the ones that know the geometry are its own
+set(MACHINE_DIR ${CMAKE_CURRENT_LIST_DIR}/machine)
+set(MACHINE_SD ${CMAKE_BINARY_DIR}/machine-sd)
+set(FLEXISENDER_DIR "" CACHE PATH "Folder with flexisender.html, e.g. a clone of FlexiSender. Empty: download the published page")
+
+file(MAKE_DIRECTORY ${MACHINE_SD})
+foreach(name tc.macro ts.macro P392.macro P393.macro)
+    configure_file(${FLEXIHAL_ATC_DIR}/controller_macros/${name} ${MACHINE_SD}/${name} COPYONLY)
+endforeach()
+foreach(name P200.macro P390.macro P391.macro tooltable.tbl demo.nc)
+    configure_file(${MACHINE_DIR}/sd/${name} ${MACHINE_SD}/${name} COPYONLY)
+endforeach()
+
+# P394 only moves X to the toolsetter, as Y is the same at the plugin's own
+# carousel. Here Y depends on the pocket the tool came from
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${FLEXIHAL_ATC_DIR}/controller_macros/P394.macro)
+file(READ ${FLEXIHAL_ATC_DIR}/controller_macros/P394.macro P394)
+if(NOT P394 MATCHES "X#5381 *Y#5382")
+    string(REPLACE "G53 G0 X#5381" "G53 G0 X#5381 Y#5382" P394 "${P394}")
+endif()
+if(NOT P394 MATCHES "X#5381 *Y#5382")
+    message(WARNING "P394.macro has changed: check that it moves X and Y to the toolsetter of the virtual machine")
+endif()
+file(WRITE ${MACHINE_SD}/P394.macro "${P394}")
+
+if(FLEXISENDER_DIR)
+    set(MACHINE_SENDER_DIR ${FLEXISENDER_DIR})
+else()
+    set(MACHINE_SENDER_DIR ${CMAKE_BINARY_DIR}/flexisender)
+    set(url https://expatria-technologies.github.io/FlexiSender/flexisender.html)
+    file(DOWNLOAD ${url} ${MACHINE_SENDER_DIR}/flexisender.new STATUS status TIMEOUT 30)
+    list(GET status 0 code)
+    if(code EQUAL 0)
+        file(RENAME ${MACHINE_SENDER_DIR}/flexisender.new ${MACHINE_SENDER_DIR}/flexisender.html)
+    else()
+        file(REMOVE ${MACHINE_SENDER_DIR}/flexisender.new)
+        message(WARNING "FlexiSender was not downloaded (${status}). Use FLEXISENDER_DIR or --sender for a copy of it")
+    endif()
+endif()
+
+target_compile_definitions(grblHAL_sim PRIVATE
+    MACHINE_SD_DIR="${MACHINE_SD}"
+    MACHINE_SETUP="${MACHINE_DIR}/setup.nc"
+    MACHINE_WEB_DIR="${MACHINE_DIR}/web"
+    MACHINE_SENDER_DIR="${MACHINE_SENDER_DIR}")

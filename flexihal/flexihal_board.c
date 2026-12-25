@@ -1,6 +1,7 @@
 /*
   flexihal_board.c - what the grblHAL Simulator lacks to run flexihal_atc:
-  aux I/O ports, and the plugins started in the order of a FlexiHAL.
+  aux I/O ports, and the plugins started in the order of a FlexiHAL. With --web
+  the ports are wired to the virtual machine, see machine/machine.h.
 
   The simulator has no hook for plugins. Its board_init() mounts the directory
   of the -d option, which the linker redirects here (--wrap=fs_posix_mount).
@@ -13,12 +14,19 @@
 
 #include "grbl/hal.h"
 #include "grbl/ioports.h"
+#include "grbl/protocol.h"
+#include "grbl/vfs.h"
+
+#include "machine/machine.h"
+#include "machine/web.h"
 
 #define N_AUX 8
 
 extern void tooltable_init (void);
 extern void atc_init (void);
 extern void atci_init (void);
+extern void machine_keep_running (void);
+extern char machine_state_file[];
 extern bool __real_fs_posix_mount (const char *path, const char *dir);
 
 static xbar_t aux_in[N_AUX], aux_out[N_AUX];
@@ -29,8 +37,11 @@ static driver_setup_ptr driver_setup;
 
 static void digital_out (uint8_t port, bool on)
 {
-    if(port < N_AUX)
+    if(port < N_AUX) {
         out_state[port] = on;
+        if(machine_enabled)
+            machine_aux_out(port, on);
+    }
 }
 
 static float digital_out_state (xbar_t *pin)
@@ -38,15 +49,43 @@ static float digital_out_state (xbar_t *pin)
     return pin->id < N_AUX ? (float)out_state[pin->id] : -1.0f;
 }
 
-// All inputs read low, as if nothing was wired
+// Without the virtual machine all inputs read low, as if nothing was wired
+static bool input_state (uint8_t port)
+{
+    return machine_enabled && machine_aux_in(port);
+}
+
 static int32_t wait_on_input (uint8_t port, wait_mode_t wait_mode, float timeout)
 {
-    return port < N_AUX && wait_mode == WaitMode_Immediate ? 0 : -1;
+    if(port >= N_AUX)
+        return -1;
+
+    bool state = input_state(port), previous = state;
+
+    if(wait_mode == WaitMode_Immediate)
+        return state;
+
+    for(uint32_t ms = (uint32_t)(timeout * 1000.0f) + 1; ms; ms--) {
+        state = input_state(port);
+        switch(wait_mode) {
+            case WaitMode_Rise: if(state && !previous) return state; break;
+            case WaitMode_Fall: if(!state && previous) return state; break;
+            case WaitMode_High: if(state) return state; break;
+            case WaitMode_Low:  if(!state) return state; break;
+            default: return -1;
+        }
+        previous = state;
+        if(!protocol_execute_realtime() || sys.abort)
+            break;
+        hal.delay_ms(1, NULL);
+    }
+
+    return -1;
 }
 
 static float digital_in_state (xbar_t *pin)
 {
-    return 0.0f;
+    return pin->id < N_AUX ? (float)input_state(pin->id) : -1.0f;
 }
 
 static xbar_t *get_pin_info (io_port_direction_t dir, uint8_t port)
@@ -119,8 +158,41 @@ bool __wrap_fs_posix_mount (const char *path, const char *dir)
     atc_init();
     atci_init();
 
+    // After the plugins, so that the spindle is set through them first
+    if(machine_enabled) {
+        machine_init(machine_state_file);
+        web_start();
+        machine_keep_running();
+    }
+
     driver_setup = hal.driver_setup;
     hal.driver_setup = on_driver_setup;
 
     return true;
+}
+
+// The core splits startup lines ($N0) at '|' with strtok() while it executes
+// them, and opening a macro file uses strtok() for the path. The core then goes
+// on in freed memory: $N0=G65P200 is refused, and a startup line that is already
+// stored ends with a random error. One state per separator avoids that.
+char *__wrap_strtok (char *s, const char *separators)
+{
+    static _Thread_local char *paths, *others;
+
+    return strtok_r(s, separators, *separators == '/' ? &paths : &others);
+}
+
+// FatFS on a real board returns the number of bytes, fs_posix.c the number of
+// items. YMODEM counts bytes, so without this every upload is refused.
+size_t __real_vfs_read (void *buffer, size_t size, size_t count, vfs_file_t *file);
+size_t __real_vfs_write (const void *buffer, size_t size, size_t count, vfs_file_t *file);
+
+size_t __wrap_vfs_read (void *buffer, size_t size, size_t count, vfs_file_t *file)
+{
+    return __real_vfs_read(buffer, 1, size * count, file);
+}
+
+size_t __wrap_vfs_write (const void *buffer, size_t size, size_t count, vfs_file_t *file)
+{
+    return __real_vfs_write(buffer, 1, size * count, file);
 }

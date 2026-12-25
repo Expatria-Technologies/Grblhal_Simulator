@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual CNC machine</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="machine.css">
+</head>
+<body>
+<main id="view">
+  <canvas id="canvas" aria-label="3D view of the machine"></canvas>
+  <div id="cameras" role="group" aria-label="Camera">
+    <button data-camera="machine" class="on">Machine</button>
+    <button data-camera="rack">Rack</button>
+    <button data-camera="work">Work</button>
+    <button data-camera="top">Top</button>
+    <button data-camera="follow">Follow tool</button>
+  </div>
+  <div id="crash" role="alert" hidden>
+    <strong>Crash</strong>
+    <span id="crashText"></span>
+    <button id="crashClose">Dismiss</button>
+  </div>
+  <div id="offline">Connecting to the simulator…</div>
+</main>
+
+<aside id="panel">
+  <header>
+    <span id="state">–</span>
+    <span id="sender"></span>
+    <a href="/sender/" target="flexisender">Open FlexiSender</a>
+  </header>
+
+  <dl id="position">
+    <div><dt>X</dt><dd id="posX">–</dd></div>
+    <div><dt>Y</dt><dd id="posY">–</dd></div>
+    <div><dt>Z</dt><dd id="posZ">–</dd></div>
+  </dl>
+  <p class="note">Where the machine really is. The controller only agrees after homing.</p>
+
+  <div class="buttons">
+    <button data-control="hold">Feed hold</button>
+    <button data-control="start">Cycle start</button>
+    <button data-control="reset">Reset</button>
+  </div>
+
+  <details open>
+    <summary>Spindle</summary>
+    <dl class="facts">
+      <div><dt>Tool</dt><dd id="tool">–</dd></div>
+      <div><dt>Speed</dt><dd id="rpm">–</dd></div>
+      <div><dt>Drawbar</dt><dd id="drawbar">–</dd></div>
+    </dl>
+    <button id="button" class="wide">Press the drawbar button</button>
+    <label class="switch"><input type="checkbox" id="air" checked> Air pressure</label>
+    <label class="switch"><input type="checkbox" id="link" checked> Probe in radio range</label>
+  </details>
+
+  <details open>
+    <summary>Sensors</summary>
+    <p class="note">Force a sensor off or on to test a fault.</p>
+    <div id="sensors"></div>
+  </details>
+
+  <details open>
+    <summary>Tools</summary>
+    <p class="note">Moving a tool here is what an operator does by hand. The tool table of the controller does not change.</p>
+    <div id="tools"></div>
+  </details>
+
+  <details>
+    <summary>Probing fixture</summary>
+    <div id="fixture">
+      <label>X <input type="number" id="fixtureX" step="1"></label>
+      <label>Y <input type="number" id="fixtureY" step="1"></label>
+      <label>Angle <input type="number" id="fixtureA" step="0.5"></label>
+    </div>
+    <p class="note" id="fixtureNote"></p>
+  </details>
+
+  <details open>
+    <summary>Log</summary>
+    <ol id="log"></ol>
+  </details>
+</aside>
+<script type="module" src="machine.js"></script>
+</body>
+</html>

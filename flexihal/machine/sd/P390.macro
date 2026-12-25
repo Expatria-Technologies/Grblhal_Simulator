@@ -1,0 +1,34 @@
+; P390.macro - fetch a tool from the rack of the virtual machine
+;
+;   #4900 = tool number
+;   #4901 = pocket number
+;
+; Geometry parameters are set by P200.macro.
+; Position 4 [open drawbar] - 3 [close drawbar] - 2 - 1
+
+#<y> = [#4921 + [#4901 - 1] * #4940]
+
+; Safe position
+G53 G0 Z#4922
+G53 G0 X#4920
+G53 G0 Y#<y>
+
+; Above the tool
+G53 G1 X#4929 Z#4931 F#4932
+G4 P0
+$DRBO
+G4 P0
+
+; Down on it and clamp
+G53 G1 X#4926 Z#4928 F#4932
+G4 P0
+$DRBC
+G4 P0
+
+; Out of the fork, then up
+G53 G1 X#4923 Z#4925 F#4932
+G53 G0 Z#4922
+G53 G0 X#4920
+G4 P0
+
+M99

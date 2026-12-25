@@ -7,6 +7,8 @@
  - A powerful debugging tool for development.
  - The microcontroller peripherals are emulated using structs and functions. These could be written to do whatever you need. For example, output simulated step pulses over time and examine its performance.
  
+ To see a virtual CNC machine with a tool rack in a browser, driven by the simulator with the FlexiHAL ATC plugin, see [flexihal](flexihal/README.md#the-virtual-machine).
+
  ## How do you compile grblHAL Sim?
 
 Use the [Web Builder](https://svn.io-engineering.com:8443/?driver=Simulator) for x86 Linux or Windows, or follow these instructions:
