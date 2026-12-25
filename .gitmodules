@@ -4,3 +4,9 @@
 [submodule "src/sdcard"]
 	path = src/sdcard
 	url = https://github.com/grblHAL/Plugin_SD_card/
+[submodule "flexihal/flexihal_atc"]
+	path = flexihal/flexihal_atc
+	url = https://github.com/Expatria-Technologies/flexihal_atc
+[submodule "flexihal/sienci-atci-plugin"]
+	path = flexihal/sienci-atci-plugin
+	url = https://github.com/Expatria-Technologies/sienci-atci-plugin
