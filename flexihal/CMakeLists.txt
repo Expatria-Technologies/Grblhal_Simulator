@@ -8,6 +8,10 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# In C23, the default since gcc 15, powr() of glibc 2.43 collides with the one
+# of grbl/real.h
+set(CMAKE_C_STANDARD 17)
+
 set(FLEXIHAL_ATC_DIR ${CMAKE_CURRENT_LIST_DIR}/flexihal_atc CACHE PATH
     "flexihal_atc plugin, e.g. a working copy to try a change")
 
