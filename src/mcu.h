@@ -38,6 +38,7 @@
 typedef enum  {
     Systick_IRQ = 0,
     UART_IRQ,
+    MPG_IRQ,
     Timer0_IRQ,
     Timer1_IRQ,
     Timer2_IRQ,

@@ -25,6 +25,7 @@
 #define simulator_h
 
 #include <stdio.h>
+#include <stdbool.h>
 
 #include "platform.h"
 
@@ -66,6 +67,7 @@ typedef struct arg_vars {
     double step_time;       // Minimum time step for printing stepper values, in sim time. Given by user via command line
     uint8_t comment_char;   // Char to prefix comments; default  '#' 
     uint16_t port;          // Port number for telnet communication
+    uint16_t mpg_port;      // Port number for a MPG/pendant
 } arg_vars_t;
 
 extern arg_vars_t args;
@@ -89,5 +91,9 @@ void simulate_serial (void);
 //print serial output to stdout or file
 void sim_serial_out (uint8_t data);
 void sim_socket_out (uint8_t data);
+
+// MPG/pendant port, see mpg_port.c. Open it before the simulation is started.
+bool mpg_port_open (uint16_t port);
+void mpg_port_close (void);
 
 #endif
