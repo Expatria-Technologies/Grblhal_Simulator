@@ -87,6 +87,22 @@ to validate that grblHAL will parse your GCODE with no errors.
 Use the `-p <port>` command line argument to start a raw telnet server for communication instead of using serial simulation via stdin/stdout.
 This frees up stdin for input to trigger hardware events such as feed hold, cycle start or setting/clearing limit switches. 
 
+## MPG/pendant port
+
+Use the `-m <port>` command line argument to open a second raw telnet port, for a MPG or pendant. It works like the MPG port of a
+real controller: the pendant always gets status reports, and takes or releases control with the real-time command `0x8B`.
+
+```
+$ grblHAL_sim -n -p 2300 -m 2301
+```
+
+The sender is connected to port 2300 and the pendant to 2301, either can come and go. A new connection to the pendant port replaces
+the previous one. Control stays with the pendant when it disconnects, like when its cable is pulled. The sender can take it back
+with `0x8B`.
+
+To link a pendant on a serial port, see `Python_Host/jog3k_to_sim.py` in
+[Jog3K_Firmware](https://github.com/Expatria-Technologies/Jog3K_Firmware).
+
 ## SD card emulation
 **NEW** 
 

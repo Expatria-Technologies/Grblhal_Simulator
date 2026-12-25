@@ -74,6 +74,7 @@ add_executable(grblHAL_sim
     src/grbl_eeprom_extensions.c
     src/mcu.c
     src/serial.c
+    src/mpg_port.c
     src/grbl_interface.c
 	src/fs_posix.c
     ${platform_SRC}

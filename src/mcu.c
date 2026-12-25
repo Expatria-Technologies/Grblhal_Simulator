@@ -348,6 +348,11 @@ void simulate_serial (void)
         isr_exit();
     }
 
+    if(isr_enter()) {
+        isr[MPG_IRQ]();
+        isr_exit();
+    }
+
     // Deliver at most one byte per grbl main-loop pass (see sim_process_realtime):
     // a pulse of 0 means the grbl thread is still booting and would flush the input,
     // an unchanged pulse means it has not run since the previous byte - skip this

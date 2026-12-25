@@ -25,6 +25,7 @@
 #include "mcu.h"
 #include "driver.h"
 #include "serial.h"
+#include "mpg_port.h"
 #include "simulator.h"
 #include "eeprom.h"
 #include "grbl_eeprom_extensions.h"
@@ -501,7 +502,10 @@ bool driver_init ()
     hal.show_message = showMessage;
 */
 
-    memcpy(&hal.stream, serialInit(), sizeof(io_stream_t));
+    if(args.mpg_port)
+        stream_connect(serialInit()); // the MPG stream has to come second in the list of connections
+    else
+        memcpy(&hal.stream, serialInit(), sizeof(io_stream_t));
     hal.nvs.type = NVS_EEPROM;
     hal.nvs.get_byte = eeprom_get_char;
     hal.nvs.put_byte = eeprom_put_char;
@@ -526,7 +530,10 @@ bool driver_init ()
     hal.driver_cap.limits_pull_up = On;
     hal.driver_cap.probe_pull_up = On;
 	
-	board_init();
+    if(args.mpg_port)
+        hal.driver_cap.mpg_mode = stream_mpg_register(mpg_port_init(), false, stream_mpg_check_enable);
+
+    board_init();
 
     // no need to move version check before init - compiler will fail any signature mismatch for existing entries
     return hal.version == 10;

@@ -29,6 +29,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <sys/types.h>
 #ifdef WIN32
 #include <winsock2.h>
@@ -75,6 +76,7 @@ void print_usage(const char* badarg)
       "    -s <step file>     : file to report each step executed.  default = stderr\n"
       "    -e <EEPROM file>   : file containing grblHAL settings.  default = EEPROM.DAT\n"
       "    -p <port>          : port to open raw telnet communication.\n"
+      "    -m <port>          : port to open raw telnet communication for a MPG/pendant.\n"
 	  "    -d <directory>     : directory to mount as local filing system.\n"
       "    -c<comment_char>   : character to print before each line from grbl.  default = '#'\n"
       "    -n                 : no comments before grbl response lines.\n"
@@ -121,7 +123,9 @@ uint8_t sim_socket_in()
     DWORD t = 0;
 
     if(sim.socket_fd == INVALID_SOCKET) {
-        sim.socket_fd = accept(socket_fd, NULL, NULL);
+        // blocks until a sender connects, except with a MPG port (-m)
+        if((sim.socket_fd = accept(socket_fd, NULL, NULL)) == INVALID_SOCKET)
+            return 0;
         setsockopt(sim.socket_fd, SOL_SOCKET, SO_RCVTIMEO, (char *)&t, sizeof(t));
         // Disable Nagle: senders (gSender & co) poll with single-byte '?' and
         // responses are small; Nagle + delayed ACK adds up to ~200 ms per line.
@@ -130,9 +134,10 @@ uint8_t sim_socket_in()
         u_long mode = 1;
         ioctlsocket(sim.socket_fd, FIONBIO, &mode); // set non-blocking
     } else if((retval = recv(sim.socket_fd, &c, 1, 0)) < 1) {
-        if(retval == 0)
+        if(retval == 0 || (retval = WSAGetLastError()) == WSAECONNRESET || retval == WSAECONNABORTED) {
+            closesocket(sim.socket_fd);
             sim.socket_fd = INVALID_SOCKET;
-        else if((retval = WSAGetLastError()) != WSAEWOULDBLOCK) {
+        } else if(retval != WSAEWOULDBLOCK) {
             printf("Fatal: socket error %d\n", retval);
             exit(-5);
         }
@@ -198,7 +203,7 @@ uint8_t sim_socket_in()
 
         retval = read(sim.socket_fd, &c, 1);
 
-        if(retval == 0) {
+        if(retval == 0 || (retval < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
             close(sim.socket_fd);
             FD_CLR(sim.socket_fd, &rfds);
             sim.socket_fd = 0;
@@ -320,6 +325,11 @@ int main(int argc, char *argv[])
                     args.port = atoi(*argv);
                     break;
 
+                case 'm':  // Raw telnet port for a MPG/pendant
+                    argv++; argc--;
+                    args.mpg_port = atoi(*argv);
+                    break;
+
                 case 'v':
                     print_version();
                     return EXIT_SUCCESS;
@@ -428,6 +438,12 @@ int main(int argc, char *argv[])
             exit(-5);
         }
         
+        // The pendant has to work without a sender
+        if(args.mpg_port) {
+            u_long mode = 1;
+            ioctlsocket(socket_fd, FIONBIO, &mode);
+        }
+
         sim.socket_fd = INVALID_SOCKET;
 #else
 
@@ -478,6 +494,11 @@ int main(int argc, char *argv[])
         sim.putchar = sim_serial_out;
     }
 
+    if(args.mpg_port && !mpg_port_open(args.mpg_port)) {
+        printf("Fatal: Unable to open MPG port %d.\n", args.mpg_port);
+        exit(-5);
+    }
+
     //launch a thread with the original grbl code.
     plat_thread_t *th = platform_start_thread(grbl_main_thread); 
     if (!th){
@@ -488,6 +509,9 @@ int main(int argc, char *argv[])
     // Do not leave EEPROM file in an inconsistent state on ^C.
     atexit(eeprom_close);
     signal(SIGTERM, exithandler);
+#ifndef WIN32
+    signal(SIGPIPE, SIG_IGN); // a client that is gone is detected by the read
+#endif
 
     // All the stream io and interrupt happen in this thread.
     sim_loop();
@@ -515,6 +539,9 @@ int main(int argc, char *argv[])
         close(socket_fd);
 #endif
     }
+
+    if(args.mpg_port)
+        mpg_port_close();
 
     platform_terminate();
 
