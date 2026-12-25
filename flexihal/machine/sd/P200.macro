@@ -1,0 +1,41 @@
+; P200.macro - geometry of the virtual machine, run at startup by $N0=G65P200
+;
+; Same parameters as P200.macro of flexihal_atc. The rack is a straight one at
+; the left end of X, so only the Y position depends on the pocket, see P390 and
+; P391. The numbers have to match flexihal/machine/machine.h.
+
+; Position 1: safe, in front of the rack
+#4920 = -510.0
+#4921 = -45.0         ; Y of pocket 1
+#4922 = 0.0
+
+; Position 2: approach, in front of the fork at the height of the pocket
+#4923 = -510.0
+#4924 = #4921
+#4925 = -130.0
+
+; Position 3: engage, tool seated in the fork
+#4926 = -580.0
+#4927 = #4921
+#4928 = -130.0
+
+; Position 4: exit, above the pocket
+#4929 = -580.0
+#4930 = #4921
+#4931 = 0.0
+
+#4932 = 4500.0        ; feed rate at the rack
+#4940 = -45.0         ; Y distance from one pocket to the next
+
+; Toolsetter, its position is G59.3
+#4933 = 60.0          ; probing distance
+#4934 = 100.0         ; locate feed rate
+#4935 = 800.0         ; seek feed rate
+#4936 = 5.0           ; pulloff distance
+
+; Enable the ATCi keepout
+M960 P1
+
+(print, FlexiATC init complete)
+
+M99

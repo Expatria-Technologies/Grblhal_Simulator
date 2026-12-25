@@ -1,0 +1,63 @@
+(A first job for the virtual machine: three tools from the rack)
+(Zero is the top of the plate at its front left corner, as set up. Home first)
+G21 G90 G17 G94
+G54
+
+T1 M6
+M3 S18000
+G0 X145 Y42
+G0 Z5
+G1 Z-5 F600
+G1 X152 Y49 F1500
+G1 X138
+G1 Y35
+G1 X152
+G1 Y49
+G1 X166 Y63
+G1 X124
+G1 Y21
+G1 X166
+G1 Y63
+G1 X145 Y42
+G1 Z-10 F600
+G1 X152 Y49 F1500
+G1 X138
+G1 Y35
+G1 X152
+G1 Y49
+G1 X166 Y63
+G1 X124
+G1 Y21
+G1 X166
+G1 Y63
+G0 Z15
+M5
+
+T5 M6
+M3 S6000
+G0 X50 Y42
+G0 Z2
+G1 Z-6 F300
+G0 Z2
+G0 Z-4
+G1 Z-12 F300
+G0 Z15
+M5
+
+T3 M6
+M3 S12000 M8
+G0 X-20 Y-20
+G0 Z5
+G1 Z-20 F1000
+G1 X-8 Y-8 F2000
+G1 X208
+G1 Y168
+G1 X-8
+G1 Y-8
+G0 Z15
+M9
+M5
+
+G53 G0 Z0
+G30
+M30
