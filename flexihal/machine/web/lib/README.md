@@ -8,5 +8,5 @@ npm install three@0.188.0 esbuild
 npx esbuild entry.js --bundle --minify --format=esm --legal-comments=inline --outfile=three.min.js
 ```
 
-`entry.js` is one `export { ... } from 'three';` with the names that `machine.js` imports, and
+`entry.js` is one `export { ... } from 'three';` with the names that `machine.js` and `altmill.js` import, and
 `export { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';`

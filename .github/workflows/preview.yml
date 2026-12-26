@@ -9,6 +9,7 @@ on:
       - .github/workflows/preview.yml
       - flexihal/machine/preview/**
       - flexihal/machine/web/lib/**
+      - flexihal/machine/web/altmill.js
   workflow_dispatch:
 
 permissions:
@@ -29,11 +30,11 @@ jobs:
       group: pages
     steps:
       - uses: actions/checkout@v6
-      # The preview draws with the three.js of the real page
+      # The preview draws with the three.js and the machine of the real page
       - run: |
           mkdir dist
           cp flexihal/machine/preview/* dist/
-          cp -r flexihal/machine/web/lib dist/
+          cp -r flexihal/machine/web/lib flexihal/machine/web/altmill.js dist/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

@@ -1,10 +1,10 @@
 // Plays a recording of the virtual machine: what the grblHAL simulator reported to its
 // 3D page during one run. The drawing code is that of the page, flexihal/machine/web/machine.js
 import {
-  Scene, PerspectiveCamera, WebGLRenderer, Color, Group, Mesh, MeshStandardMaterial, BoxGeometry, CylinderGeometry,
-  SphereGeometry, ConeGeometry, ExtrudeGeometry, Shape, Path, HemisphereLight, DirectionalLight, BufferGeometry, BufferAttribute,
+  Scene, PerspectiveCamera, WebGLRenderer, Color, Group, SphereGeometry, ConeGeometry, ExtrudeGeometry, Shape, Path, HemisphereLight, DirectionalLight, BufferGeometry, BufferAttribute,
   LineSegments, LineBasicMaterial, Sprite, SpriteMaterial, CanvasTexture, Vector3, PCFShadowMap, SRGBColorSpace, OrbitControls
 } from './lib/three.min.js';
+import { mat, lamp, mesh, box, rod, buildBody } from './altmill.js';
 
 const $ = id => document.getElementById(id);
 const KIND = { ENDMILL: 0, BALL: 1, VBIT: 2, DRILL: 3, FACEMILL: 4, PROBE: 5 };
@@ -18,25 +18,8 @@ let R = null;            // the recording
 let time = 0, playing = false, speed = 1;
 const shown = { p: null, drawbar: 0 };   // what is drawn, follows the reports
 
-// ── Materials and helpers ────────────────────────────────────────────────────
-const metal = (color, roughness = 0.55, metalness = 0.35) => new MeshStandardMaterial({ color, roughness, metalness });
-const mat = {
-  frame: metal(0x39434b), plate: metal(0x8d979e), rail: metal(0xc9d0d4, 0.3, 0.7), table: metal(0x6d777e), slot: metal(0x4b545a),
-  spindle: metal(0xd9dde0, 0.35, 0.6), motor: metal(0x2a3136), steel: metal(0xa9b1b6, 0.3, 0.75), carbide: metal(0x59636a, 0.35, 0.6),
-  nut: metal(0x343c42, 0.45, 0.5), fork: metal(0xd9812b, 0.6, 0.05), fixture: metal(0x7fa3b5, 0.6, 0.3), setter: metal(0x2f3a41),
-  probe: metal(0x23546b, 0.5, 0.2), ruby: metal(0xb3123b, 0.2, 0.1), box: metal(0x20262a)
-};
-const lamp = color => new MeshStandardMaterial({ color: 0x59636a, emissive: color, emissiveIntensity: 0, roughness: 0.5 });
+// ── Helpers ────────────────────────────────────────────────────
 const light = (material, on) => { material.emissiveIntensity = on ? 1.6 : 0; };
-
-function mesh(geometry, material, x = 0, y = 0, z = 0) {
-  const m = new Mesh(geometry, material);
-  m.position.set(x, y, z);
-  m.castShadow = m.receiveShadow = true;
-  return m;
-}
-const box = (w, h, d, material, x, y, z) => mesh(new BoxGeometry(w, h, d), material, x, y, z);
-const rod = (r, h, material, x, y, z, top = r) => mesh(new CylinderGeometry(top, r, h, 32), material, x, y, z);
 
 // Machine X is to the right, Y to the back and Z up. three.js has Y up
 const V = (x, y, height) => new Vector3(x, height, -y);
@@ -76,7 +59,7 @@ sun.position.set(150, 900, 650);
 sun.target.position.set(-300, 0, 200);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -600, right: 600, top: 600, bottom: -600, near: 100, far: 2200 });
+Object.assign(sun.shadow.camera, { left: -850, right: 850, top: 850, bottom: -850, near: 100, far: 2600 });
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 1;
 scene.add(sun, sun.target);
@@ -119,51 +102,8 @@ function buildTool(t) {
   return g;
 }
 
-function limitSwitch(parent, x, y, z) {
-  const material = lamp(0xff2a12);
-  parent.add(box(16, 12, 12, mat.box, x, y, z), box(8, 3, 8, material, x, y + 7.5, z));
-  return material;
-}
-
 function build() {
-  const [tx, ty] = M.travel, cx = -tx / 2, cy = -ty / 2;
-
-  // Bed
-  scene.add(box(tx + 100, 40, ty + 100, mat.frame, cx, -34, -cy), box(tx + 60, 14, ty + 60, mat.table, cx, -7, -cy));
-  for (let y = -ty; y <= 0; y += 50) scene.add(box(tx + 60, 0.6, 7, mat.slot, cx, 0.1, -y));
-  for (const x of [-tx - 66, 66]) {
-    scene.add(box(24, 50, ty + 180, mat.frame, x, -4, -cy + 40), box(12, 8, ty + 180, mat.rail, x, 25, -cy + 40));
-    for (const [dx, dz] of [[0, 60], [0, -ty - 60]]) scene.add(box(40, 60, 40, mat.frame, x + dx, -60, -dz - 10));
-  }
-
-  // Gantry: moves in Y. The beam is behind the spindle
-  const gantry = parts.gantry = new Group();
-  for (const x of [-tx - 66, 66]) gantry.add(box(22, 330, 110, mat.plate, x, 195, -95), box(26, 16, 130, mat.frame, x, 37, -95));
-  gantry.add(box(tx + 154, 90, 50, mat.frame, cx, 310, -105));
-  gantry.add(box(tx + 110, 9, 8, mat.rail, cx, 338, -77), box(tx + 110, 9, 8, mat.rail, cx, 282, -77));
-  parts.switches[0] = [limitSwitch(gantry, 46, 363, -95), limitSwitch(gantry, -tx - 46, 363, -95)];
-  scene.add(gantry);
-  parts.switches[1] = [limitSwitch(scene, 66, 35, -138), limitSwitch(scene, 66, 35, ty + 48)];
-
-  // Carriage: moves in X, and the head in Z
-  const carriage = parts.carriage = new Group();
-  carriage.add(box(110, 130, 14, mat.plate, 0, 310, -66), box(10, 200, 8, mat.rail, -32, 330, -55), box(10, 200, 8, mat.rail, 32, 330, -55));
-  parts.switches[2] = [limitSwitch(carriage, 0, 436, -60)];
-  carriage.add(box(70, 8, 30, mat.plate, 0, 426, -60));
-  gantry.add(carriage);
-
-  const head = parts.head = new Group();
-  head.add(box(96, 120, 12, mat.plate, 0, 100, -46), box(90, 22, 50, mat.plate, 0, 60, -22), box(90, 22, 50, mat.plate, 0, 130, -22));
-  head.add(rod(40, 130, mat.spindle, 0, 95, 0), rod(25, 30, mat.motor, 0, 15, 0, 38));
-  parts.drawbarLamp = lamp(0xffa51f);
-  head.add(rod(26, 26, mat.motor, 0, 173, 0), rod(27, 5, parts.drawbarLamp, 0, 163, 0));
-  parts.piston = rod(9, 26, mat.rail, 0, 190, 0);
-  head.add(parts.piston);
-  parts.rotor = new Group();
-  // A flat on the nose, to see it turn
-  parts.rotor.add(rod(20, 4, mat.steel, 0, 2, 0), box(6, 4.5, 6, mat.nut, 21, 2, 0), box(6, 4.5, 6, mat.nut, -21, 2, 0));
-  head.add(parts.rotor);
-  carriage.add(head);
+  buildBody(M, scene, parts);
 
   // Rack
   const rack = M.rack, h = M.nose + rack.z;
@@ -216,10 +156,10 @@ let follow = false;
 function setCamera(name) {
   const [tx, ty] = M.travel, narrow = Math.max(1, 1.35 / camera.aspect);
   const views = {
-    machine: [V(-tx / 2 + 320, -ty / 2 - 1250, 760), V(-tx / 2, -ty / 2, 150)],
+    machine: [V(-tx / 2 + 640, -ty / 2 - 1920, 800), V(-tx / 2, -ty / 2, -70)],
     rack: [V(M.rack.x + 330, -ty - 420, 380), V(M.rack.x + 40, -ty / 2 - 10, 110)],
     work: [V(-230, -640, 330), V(-290, -200, 30)],
-    top: [V(-tx / 2, -ty / 2 - 1, 1500), V(-tx / 2, -ty / 2, 0)]
+    top: [V(-tx / 2, -ty / 2 + 59, 1950), V(-tx / 2, -ty / 2 + 60, 0)]
   };
   follow = name === 'follow';
   if (follow) {
@@ -281,7 +221,8 @@ function draw(now) {
   parts.gantry.position.z = -y;
   parts.carriage.position.x = x;
   parts.head.position.y = nose;
-  parts.piston.position.y = 190 - 8 * shown.drawbar;
+  parts.piston.position.y = 240 - 8 * shown.drawbar;
+  parts.chains(x, y);
   light(parts.drawbarLamp, state.drawbar > 0.5);
   // Slower than in reality, a real speed would look like it stands still
   parts.rotor.rotation.y -= dt * Math.sign(state.rpm) * Math.min(25, Math.abs(state.rpm) / 60);
