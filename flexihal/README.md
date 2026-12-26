@@ -115,7 +115,7 @@ The virtual machine is in [machine](machine):
 - `machine.h`, `machine.c`: sizes, tools and physics
 - `web.c`: HTTP and WebSocket server, for the page and for the sender
 - `main.c`: the options. A new machine is set up by running `setup.nc` once
-- `web`: the 3D page
+- `web`: the 3D page. `altmill.js` draws the body of the machine after the [AltMill](https://sienci.com) by Sienci Labs, whose CAD is published under CC BY-SA. It is drawn from pictures, is not their CAD and does not have its size: the travels are those of `machine.h`
 - `preview`: a recorded run in the same 3D view, without the simulator. `.github/workflows/preview.yml` publishes it on GitHub Pages
 
 Three things of the core and the simulator got in the way. They are worked around from outside with
