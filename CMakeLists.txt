@@ -12,6 +12,10 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-fno-strict-aliasing)
 endif()
 
+# GCC 15 defaults to C23, where math.h of recent glibc has a powr() of its own
+# that conflicts with the one in grbl/real.h
+set(CMAKE_C_STANDARD 11)
+
 add_compile_definitions(F_CPU=16000000)
 #add_compile_definitions(SQUARING_ENABLED=1)
 

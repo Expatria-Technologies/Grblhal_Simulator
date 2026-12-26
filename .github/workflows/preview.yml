@@ -1,0 +1,41 @@
+# Publishes a recorded run of the virtual machine (flexihal/machine/preview) on GitHub Pages.
+# Needs Settings > Pages > Source set to "GitHub Actions".
+name: Preview
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/preview.yml
+      - flexihal/machine/preview/**
+      - flexihal/machine/web/lib/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+    steps:
+      - uses: actions/checkout@v6
+      # The preview draws with the three.js of the real page
+      - run: |
+          mkdir dist
+          cp flexihal/machine/preview/* dist/
+          cp -r flexihal/machine/web/lib dist/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4

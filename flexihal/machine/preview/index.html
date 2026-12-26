@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Virtual CNC machine preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="machine.css">
+</head>
+<body>
+<main id="view">
+  <canvas id="canvas" aria-label="3D view of the machine"></canvas>
+  <div id="cameras" role="group" aria-label="Camera">
+    <button data-camera="machine" class="on">Machine</button>
+    <button data-camera="rack">Rack</button>
+    <button data-camera="work">Work</button>
+    <button data-camera="top">Top</button>
+    <button data-camera="follow">Follow tool</button>
+  </div>
+  <section id="status" aria-label="Status">
+    <h1 id="state">Idle</h1>
+    <dl>
+      <div><dt>X</dt><dd id="posX"></dd></div>
+      <div><dt>Y</dt><dd id="posY"></dd></div>
+      <div><dt>Z</dt><dd id="posZ"></dd></div>
+      <div><dt>Tool</dt><dd id="tool"></dd></div>
+      <div><dt>Drawbar</dt><dd id="drawbar"></dd></div>
+      <div><dt>Spindle</dt><dd id="rpm"></dd></div>
+    </dl>
+    <ul id="sensors" aria-label="Sensors"></ul>
+  </section>
+  <p id="event" aria-live="polite"></p>
+  <p id="loading">Loading the machine…</p>
+</main>
+<footer>
+  <div id="chapters" role="group" aria-label="Chapters"></div>
+  <div id="player">
+    <button id="play">Play</button>
+    <input type="range" id="time" min="0" max="1" step="10" value="0" aria-label="Time">
+    <span id="clock"></span>
+    <button id="speed" aria-label="Speed">1×</button>
+  </div>
+  <p>Recorded from the real simulator. Drag to turn the view, pinch to zoom. To control the machine, <a href="https://github.com/Expatria-Technologies/Grblhal_Simulator/blob/master/flexihal/README.md#the-virtual-machine">run the simulator</a>.</p>
+</footer>
+<script type="module" src="machine.js"></script>
+</body>
+</html>

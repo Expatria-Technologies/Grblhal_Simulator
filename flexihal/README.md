@@ -116,6 +116,7 @@ The virtual machine is in [machine](machine):
 - `web.c`: HTTP and WebSocket server, for the page and for the sender
 - `main.c`: the options. A new machine is set up by running `setup.nc` once
 - `web`: the 3D page
+- `preview`: a recorded run in the same 3D view, without the simulator. `.github/workflows/preview.yml` publishes it on GitHub Pages
 
 Three things of the core and the simulator got in the way. They are worked around from outside with
 the linker's `--wrap` and by wrapping HAL functions, see the comments in the code:
