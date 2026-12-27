@@ -17,31 +17,62 @@
 #include "driver.h"
 #include "mcu.h"
 #include "machine.h"
+#include "carousel.h"
 
 #include "grbl/hal.h"
 #include "grbl/state_machine.h"
 #include "grbl/task.h"
 
 const machine_tool_t machine_tools[N_MACHINE_TOOLS] = {
-    {  1, ToolKind_Endmill,   6.0f,  52.0f, 1, "6mm endmill" },
-    {  2, ToolKind_Endmill,   3.0f,  42.0f, 2, "3mm endmill" },
-    {  3, ToolKind_Endmill,  12.0f,  60.0f, 3, "12mm endmill" },
-    {  4, ToolKind_Vbit,     12.0f,  44.0f, 4, "90 deg V-bit" },
-    {  5, ToolKind_Drill,     5.0f,  64.0f, 5, "5mm drill" },
-    {  6, ToolKind_Ball,      6.0f,  50.0f, 6, "6mm ball nose" },
-    { 10, ToolKind_Endmill,   8.0f,  56.0f, 0, "8mm endmill" },
-    { 11, ToolKind_Endmill,   3.175f, 46.0f, 0, "1/8in endmill" },
-    { 12, ToolKind_Facemill, 22.0f,  38.0f, 0, "22mm face mill" },
-    { 13, ToolKind_Drill,     3.0f,  58.0f, 0, "3mm drill" },
-    { 14, ToolKind_Vbit,      6.0f,  40.0f, 0, "60 deg engraver" },
-    { 99, ToolKind_Probe,     2.0f,  66.0f, 8, "Wireless probe" }
+    {  1, ToolKind_Endmill,   6.0f,  52.0f, "6mm endmill" },
+    {  2, ToolKind_Endmill,   3.0f,  42.0f, "3mm endmill" },
+    {  3, ToolKind_Endmill,  12.0f,  60.0f, "12mm endmill" },
+    {  4, ToolKind_Vbit,     12.0f,  44.0f, "90 deg V-bit" },
+    {  5, ToolKind_Drill,     5.0f,  64.0f, "5mm drill" },
+    {  6, ToolKind_Ball,      6.0f,  50.0f, "6mm ball nose" },
+    { 10, ToolKind_Endmill,   8.0f,  56.0f, "8mm endmill" },
+    { 11, ToolKind_Endmill,   3.175f, 46.0f, "1/8in endmill" },
+    { 12, ToolKind_Facemill, 22.0f,  38.0f, "22mm face mill" },
+    { 13, ToolKind_Drill,     3.0f,  58.0f, "3mm drill" },
+    { 14, ToolKind_Vbit,      6.0f,  40.0f, "60 deg engraver" },
+    { 99, ToolKind_Probe,     2.0f,  66.0f, "Wireless probe" }
 };
+
+const machine_model_t machine_models[N_MACHINE_MODELS] = {
+    {
+        .id = "altmill", .name = "AltMill",
+        .travel = { 600.0f, 400.0f, 160.0f },
+        .start = { -250.0f, -120.0f, -30.0f },
+        .table_x = { -10000.0f, 10000.0f },
+        .pockets = 8, .rack_x = -580.0f, .rack_y = -45.0f, .rack_pitch = -45.0f, .rack_z = -130.0f,
+        .setter_x = -45.0f, .setter_y = -350.0f, .setter_height = 50.0f,
+        .fixture_x = -290.0f, .fixture_y = -200.0f,
+        .fixture_min = { -420.0f, -300.0f }, .fixture_max = { -180.0f, -100.0f },
+        .pocket = { 1, 2, 3, 4, 5, 6, 0, 0, 0, 0, 0, 8 }
+    },
+    {
+        // rack_x and rack_z are those of P200.macro of flexihal_atc. The frame and the table are those of
+        // https://github.com/Expatria-Technologies/bootstrap-bill-mill, with X0 at 400 mm to the right of its
+        // centre. Estimates: that offset, the travels, the wheel, its slide and the toolsetter
+        .id = "billmill", .name = "Bill Mill",
+        .travel = { 620.0f, 320.0f, 160.0f },
+        .start = { -250.0f, -120.0f, -30.0f },
+        .moving_table = true,
+        .table_x = { -600.0f, -200.0f },
+        .carousel = true, .slide = 300.0f,
+        .pockets = CAROUSEL_POCKETS, .rack_x = -20.71f, .rack_pitch = 165.0f, .rack_z = -137.81f,
+        .setter_x = -140.0f, .setter_height = 70.0f,
+        .fixture_x = -400.0f, .fixture_y = -155.0f,
+        .fixture_min = { -480.0f, -215.0f }, .fixture_max = { -320.0f, -85.0f },
+        .pocket = { 1, 2, 3, 4, 5, 6, 7, 8, 0, 9, 0, 14 }
+    }
+};
+const machine_model_t *machine_model = &machine_models[0];
 
 bool machine_enabled = false;
 void (*machine_on_tick)(void) = NULL;
 
 static const int32_t steps_per_mm[M_AXES] = { STEPS_X, STEPS_Y, STEPS_Z };
-static const float travel[M_AXES] = { TRAVEL_X, TRAVEL_Y, TRAVEL_Z };
 
 // Only the simulator thread writes to m, except for the drawbar and spindle
 // commands. lock guards the copy for other threads and the two queues.
@@ -92,8 +123,7 @@ static bool get_line (queue_t *q, char *line, size_t size)
     return ok;
 }
 
-// level: 'i' info, 'c' crash
-static void event (char level, const char *format, ...)
+void machine_event (char level, const char *format, ...)
 {
     char line[LINE_SIZE] = { level };
     va_list args;
@@ -109,9 +139,30 @@ static void event (char level, const char *format, ...)
 // GEOMETRY
 // ===========================================================================
 
-static float pocket_y (int pocket)
+// How far the spindle is from the place of a tool in a pocket
+static void from_pocket (int pocket, float *dx, float *dy, float *dz)
 {
-    return RACK_Y + RACK_PITCH * (float)(pocket - 1);
+    const machine_model_t *mm = machine_model;
+
+    *dx = m.pos[0] - mm->rack_x;
+    *dz = m.pos[2] - mm->rack_z;
+    if(mm->carousel) {
+        // An upright wheel. The spindle uses the pocket at its top, once the slide has brought it to the front
+        float a = ((float)(pocket - 1) * 360.0f / (float)mm->pockets - m.carousel.angle) * (float)M_PI / 180.0f;
+        *dy = -(1.0f - m.carousel.slide) * mm->slide - mm->rack_pitch * sinf(a);
+        *dz += mm->rack_pitch * (1.0f - cosf(a));
+    } else
+        *dy = m.pos[1] - (mm->rack_y + mm->rack_pitch * (float)(pocket - 1));
+}
+
+static float setter_distance (void)
+{
+    return hypotf(m.pos[0] - machine_model->setter_x, machine_model->moving_table ? 0.0f : m.pos[1] - machine_model->setter_y);
+}
+
+static bool over_table (void)
+{
+    return m.pos[0] >= machine_model->table_x[0] && m.pos[0] <= machine_model->table_x[1];
 }
 
 static int tool_in (int place)
@@ -172,14 +223,15 @@ static float probe_contact (void)
     float r = machine_tools[m.tool].diameter / 2.0f, tip = tip_height(), depth;
 
     depth = r - fixture_distance(m.pos[0], m.pos[1], tip + r);
-    depth = fmaxf(depth, -tip); // table
+    if(over_table())
+        depth = fmaxf(depth, -tip);
 
     // The stem, 0.4 mm thinner than the ball
     for(float h = 5.0f; h <= 20.0f; h += 5.0f)
         depth = fmaxf(depth, r - 0.2f - fixture_distance(m.pos[0], m.pos[1], tip + h));
 
-    if(hypotf(m.pos[0] - SETTER_X, m.pos[1] - SETTER_Y) < SETTER_RADIUS + r)
-        depth = fmaxf(depth, SETTER_HEIGHT - tip);
+    if(setter_distance() < SETTER_RADIUS + r)
+        depth = fmaxf(depth, machine_model->setter_height - tip);
 
     return depth;
 }
@@ -188,7 +240,7 @@ static bool setter_contact (void)
 {
     float r = m.tool >= 0 ? machine_tools[m.tool].diameter / 2.0f : 15.0f;
 
-    return tip_height() <= SETTER_HEIGHT && hypotf(m.pos[0] - SETTER_X, m.pos[1] - SETTER_Y) < SETTER_RADIUS + r;
+    return tip_height() <= machine_model->setter_height && setter_distance() < SETTER_RADIUS + r;
 }
 
 // ===========================================================================
@@ -206,7 +258,7 @@ static void update_limits (void)
 
     for(int i = 0; i < M_AXES; i++) {
         float margin = switch_on[i] ? SWITCH_HYSTERESIS : 0.0f;
-        switch_on[i] = m.pos[i] >= HOME_SWITCH - margin || m.pos[i] <= -travel[i] - SWITCH_OVERTRAVEL + margin;
+        switch_on[i] = m.pos[i] >= HOME_SWITCH - margin || m.pos[i] <= -machine_model->travel[i] - SWITCH_OVERTRAVEL + margin;
         if(sense((machine_sensor_t)(Sensor_LimitX + i), switch_on[i]))
             pins |= 1 << i;
     }
@@ -287,7 +339,7 @@ static void on_pulse_start (stepper_t *stepper)
                 if(next < steps_min[i] || next > steps_max[i]) {
                     m.lost_steps++;
                     if(!(stalled & (1 << i)))
-                        event('c', "%c axis ran into its hard stop and is losing steps", 'X' + i);
+                        machine_event('c', "%c axis ran into its hard stop and is losing steps", 'X' + i);
                     stalled |= 1 << i;
                 } else {
                     stalled &= ~(1 << i);
@@ -333,7 +385,7 @@ static void crash (int id, bool on, const char *format, ...)
         va_start(args, format);
         vsnprintf(text, sizeof(text), format, args);
         va_end(args);
-        event('c', "%s", text);
+        machine_event('c', "%s", text);
     }
 
     active = on ? active | (1u << id) : active & ~(1u << id);
@@ -364,11 +416,18 @@ static void update_spindle (void)
 
     // The nearest pocket, and how the spindle is placed relative to it
     int p = 1;
-    for(int i = 2; i <= N_POCKETS; i++) {
-        if(fabsf(m.pos[1] - pocket_y(i)) < fabsf(m.pos[1] - pocket_y(p)))
+    float dx, dy, dz;
+    from_pocket(p, &dx, &dy, &dz);
+    for(int i = 2; i <= machine_model->pockets; i++) {
+        float x, y, z;
+        from_pocket(i, &x, &y, &z);
+        if(hypotf(y, z) < hypotf(dy, dz)) {
             p = i;
+            dx = x;
+            dy = y;
+            dz = z;
+        }
     }
-    float dx = m.pos[0] - RACK_X, dy = m.pos[1] - pocket_y(p), dz = m.pos[2] - RACK_Z;
     bool aligned = fabsf(dx) < 1.0f && fabsf(dy) < 1.0f;
     bool seated = aligned && fabsf(dz) < 1.0f;
     int in_pocket = tool_in(p);
@@ -379,26 +438,26 @@ static void update_spindle (void)
         was_released = released;
         if(released && m.tool >= 0) {
             if(seated && in_pocket == -1) {
-                event('i', "T%d put into pocket %d", machine_tools[m.tool].id, p);
+                machine_event('i', "T%d put into pocket %d", machine_tools[m.tool].id, p);
                 set_tool_place(m.tool, p);
                 in_pocket = tool_in(p);
             } else {
                 m.tool_loose = true;
                 memcpy(loose_pos, m.pos, sizeof(loose_pos));
-                event('i', "T%d is loose in the spindle: take it out, or close the drawbar", machine_tools[m.tool].id);
+                machine_event('i', "T%d is loose in the spindle: take it out, or close the drawbar", machine_tools[m.tool].id);
             }
         }
     }
     if(m.drawbar < 0.1f) {
         m.tool_loose = false;
         if(m.tool == -1 && seated && in_pocket >= 0) {
-            event('i', "T%d picked up from pocket %d", machine_tools[in_pocket].id, p);
+            machine_event('i', "T%d picked up from pocket %d", machine_tools[in_pocket].id, p);
             set_tool_place(in_pocket, TOOL_IN_SPINDLE);
             in_pocket = -1;
         }
     }
     if(m.tool_loose && hypotf(hypotf(m.pos[0] - loose_pos[0], m.pos[1] - loose_pos[1]), m.pos[2] - loose_pos[2]) > 1.0f) {
-        event('c', "T%d fell out: the machine moved with the drawbar open", machine_tools[m.tool].id);
+        machine_event('c', "T%d fell out: the machine moved with the drawbar open", machine_tools[m.tool].id);
         set_tool_place(m.tool, TOOL_IN_DRAWER);
         m.tool_loose = false;
     }
@@ -421,10 +480,13 @@ static void update_spindle (void)
     crash(2, t >= 0 && in_pocket >= 0 && fabsf(dx) < 38.0f && fabsf(dy) < 38.0f && dz < TAPER_LENGTH,
             "T%d hit T%d, which is in pocket %d", id, in_pocket >= 0 ? machine_tools[in_pocket].id : 0, p);
     crash(3, t < 0 && in_pocket >= 0 && dz < TAPER_LENGTH - 1.0f && fabsf(dx) < 38.0f && fabsf(dy) < 38.0f && (!aligned || (!released && dz > 1.0f)),
-            aligned ? "The spindle came down on T%d with the drawbar closed" : "The spindle hit T%d in the rack", in_pocket >= 0 ? machine_tools[in_pocket].id : 0);
-    crash(4, tip < 0.0f, t >= 0 ? "T%d hit the table" : "The spindle hit the table", id);
-    crash(5, hypotf(m.pos[0] - SETTER_X, m.pos[1] - SETTER_Y) < 20.0f + r && tip < SETTER_HEIGHT - SETTER_STROKE,
+            aligned ? "The spindle came down on T%d with the drawbar closed" : "The spindle hit T%d in its pocket", in_pocket >= 0 ? machine_tools[in_pocket].id : 0);
+    crash(4, tip < 0.0f && over_table(), t >= 0 ? "T%d hit the table" : "The spindle hit the table", id);
+    crash(5, setter_distance() < 20.0f + r && tip < machine_model->setter_height - SETTER_STROKE,
             "The toolsetter was pushed past its stroke");
+
+    crash(9, machine_model->carousel && m.carousel.moving && (t >= 0 || in_pocket >= 0) && fabsf(dx) < 38.0f && fabsf(dy) < 38.0f && dz < TAPER_LENGTH,
+            "The carousel moved with the spindle in it");
 
     float cx = m.pos[0], cy = m.pos[1];
     if(is_probe) {
@@ -464,13 +526,13 @@ static void move_tool (int id, int place)
             tool = i;
     }
 
-    if(tool == -1 || place < TOOL_IN_SPINDLE || place > N_POCKETS || m.tool_at[tool] == place)
+    if(tool == -1 || place < TOOL_IN_SPINDLE || place > machine_model->pockets || m.tool_at[tool] == place)
         return;
 
     if((place == TOOL_IN_SPINDLE || m.tool_at[tool] == TOOL_IN_SPINDLE) && m.drawbar < 0.9f)
-        event('i', "Open the drawbar first");
+        machine_event('i', "Open the drawbar first");
     else if(place != TOOL_IN_DRAWER && tool_in(place) != -1)
-        event('i', "There is already a tool there");
+        machine_event('i', "There is already a tool there");
     else {
         set_tool_place(tool, place);
         m.tool_loose = m.tool >= 0 && m.drawbar >= 0.1f;
@@ -479,7 +541,7 @@ static void move_tool (int id, int place)
 }
 
 // force <sensor> <-1|0|1>, button <0|1>, air <0|1>, link <0|1>,
-// tool <id> <place>, fixture <x> <y> <angle>, control <hold|start|reset>
+// carousel <fault>, carousel reset, tool <id> <place>, fixture <x> <y> <angle>, control <hold|start|reset>
 static void execute (const char *line)
 {
     char word[16];
@@ -494,11 +556,15 @@ static void execute (const char *line)
         m.air = a != 0;
     else if(sscanf(line, "link %d", &a) == 1)
         m.probe_link = a != 0;
+    else if(!strcmp(line, "carousel reset"))
+        carousel_power_cycle(&m.carousel);
+    else if(sscanf(line, "carousel %d", &a) == 1 && a >= 0 && a < N_CAROUSEL_FAULTS)
+        m.carousel.fault = (carousel_fault_t)a;
     else if(sscanf(line, "tool %d %d", &a, &b) == 2)
         move_tool(a, b);
     else if(sscanf(line, "fixture %f %f %f", &x, &y, &angle) == 3 && isfinite(x) && isfinite(y) && isfinite(angle)) {
-        m.fixture_x = fmaxf(-420.0f, fminf(-180.0f, x));
-        m.fixture_y = fmaxf(-300.0f, fminf(-100.0f, y));
+        m.fixture_x = fmaxf(machine_model->fixture_min[0], fminf(machine_model->fixture_max[0], x));
+        m.fixture_y = fmaxf(machine_model->fixture_min[1], fminf(machine_model->fixture_max[1], y));
         set_angle(angle);
     } else if(sscanf(line, "control %15s", word) == 1) {
         control.bits = !strcmp(word, "hold") ? FEED_HOLD_BIT : !strcmp(word, "start") ? CYCLE_START_BIT : !strcmp(word, "reset") ? RESET_BIT : 0;
@@ -554,6 +620,8 @@ static void on_timer (void)
     m.taper_air = aux_out[AUX_OUT_TAPER_AIR];
     m.setter_air = aux_out[AUX_OUT_SETTER_AIR];
 
+    if(machine_model->carousel)
+        carousel_tick(&m.carousel);
     update_spindle();
     update_limits();
     update_probe();
@@ -593,6 +661,8 @@ void machine_save (void)
 
     machine_get_state(&s);
     int n = snprintf(text, sizeof(text), "axes %.4f %.4f %.4f\nfixture %.3f %.3f %.3f\n", s.pos[0], s.pos[1], s.pos[2], s.fixture_x, s.fixture_y, s.fixture_angle);
+    if(machine_model->carousel)
+        n += snprintf(text + n, sizeof(text) - (size_t)n, "carousel %.3f %.3f\n", s.carousel.slide, s.carousel.angle);
     for(int i = 0; i < N_MACHINE_TOOLS; i++)
         n += snprintf(text + n, sizeof(text) - (size_t)n, "tool %d %d\n", machine_tools[i].id, s.tool_at[i]);
 
@@ -610,15 +680,16 @@ void machine_save (void)
 
 static void load (void)
 {
-    float pos[M_AXES] = { -250.0f, -120.0f, -30.0f }; // a new machine, not homed
+    float pos[M_AXES];
     float x, y, z;
     int id, place;
     char line[80];
 
-    m.fixture_x = FIXTURE_X;
-    m.fixture_y = FIXTURE_Y;
+    memcpy(pos, machine_model->start, sizeof(pos));
+    m.fixture_x = machine_model->fixture_x;
+    m.fixture_y = machine_model->fixture_y;
     for(int i = 0; i < N_MACHINE_TOOLS; i++)
-        m.tool_at[i] = machine_tools[i].pocket;
+        m.tool_at[i] = machine_model->pocket[i];
 
     FILE *file = fopen(state_file, "r");
     if(file) {
@@ -628,9 +699,12 @@ static void load (void)
             } else if(sscanf(line, "fixture %f %f %f", &x, &y, &z) == 3) {
                 m.fixture_x = x; m.fixture_y = y;
                 set_angle(z);
+            } else if(sscanf(line, "carousel %f %f", &x, &y) == 2) {
+                m.carousel.slide = x;
+                m.carousel.angle = y;
             } else if(sscanf(line, "tool %d %d", &id, &place) == 2) {
                 for(int i = 0; i < N_MACHINE_TOOLS; i++) {
-                    if(machine_tools[i].id == id && place >= TOOL_IN_SPINDLE && place <= N_POCKETS)
+                    if(machine_tools[i].id == id && place >= TOOL_IN_SPINDLE && place <= machine_model->pockets)
                         m.tool_at[i] = place;
                 }
             }
@@ -640,7 +714,7 @@ static void load (void)
 
     for(int i = 0; i < M_AXES; i++) {
         steps_max[i] = (int32_t)((HOME_SWITCH + HARD_STOP) * (float)steps_per_mm[i]);
-        steps_min[i] = (int32_t)(-(travel[i] + SWITCH_OVERTRAVEL + HARD_STOP) * (float)steps_per_mm[i]);
+        steps_min[i] = (int32_t)(-(machine_model->travel[i] + SWITCH_OVERTRAVEL + HARD_STOP) * (float)steps_per_mm[i]);
         steps[i] = (int32_t)lroundf(pos[i] * (float)steps_per_mm[i]);
         steps[i] = steps[i] < steps_min[i] ? steps_min[i] : steps[i] > steps_max[i] ? steps_max[i] : steps[i];
         m.pos[i] = (float)steps[i] / (float)steps_per_mm[i];
@@ -656,6 +730,8 @@ void machine_init (const char *file)
     memset(m.forced, -1, sizeof(m.forced));
     m.air = m.probe_link = true;
     load();
+    if(machine_model->carousel)
+        carousel_power_cycle(&m.carousel);
 
     pulse_start = hal.stepper.pulse_start;
     hal.stepper.pulse_start = on_pulse_start;

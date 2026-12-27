@@ -31,12 +31,18 @@ Then open two tabs:
 
 ![The virtual machine during a tool change](machine/screenshot.png)
 
+There are two machines, each with its own folder for its settings and SD card:
+
+- The AltMill, a router with a tool rack. It is the one above
+- [The Bill Mill](#the-bill-mill), with a tool carousel on RS485: `./grblHAL_sim --web 8080 --machine billmill`
+
 `demo.nc` on the SD card is a first job with three tools. Its zero is already set.
 Any other sender can connect to `ws://localhost:8080`.
 
 | Option | |
 | --- | --- |
-| `--data <folder>` | Where the settings, the SD card and the places of the tools are kept. `machine` by default |
+| `--machine <name>` | `altmill` or `billmill`. `altmill` by default |
+| `--data <folder>` | Where the settings, the SD card and the places of the tools are kept. `machine` by default, or `billmill` for that machine |
 | `--reset` | Start again with a new machine |
 | `--sender <folder>` | Use the `flexisender.html` in this folder |
 | `--public` | Accept connections from other computers. Without it only this computer can connect |
@@ -44,7 +50,7 @@ Any other sender can connect to `ws://localhost:8080`.
 CMake downloads the published FlexiSender. To test a change of it, use `--sender`, or
 `-DFLEXISENDER_DIR=<clone of FlexiSender>` for the first cmake command.
 
-### The machine
+### The AltMill
 
 | | |
 | --- | --- |
@@ -72,6 +78,53 @@ after a restart, or after it ran into a hard stop. The SD card has the real `tc.
 Home the machine before a tool change: `P390` and `P391` refuse it otherwise (error 253). A machine folder
 that already exists keeps its old macros, start it once with `--reset` to get the new ones.
 
+### The Bill Mill
+
+![The Bill Mill during a tool change](machine/billmill/screenshot.png)
+
+It runs all macros in `controller_macros` of the plugin as they are, `P200`, `p201`, `P390` and `P391` too. To test your
+own, copy them to `billmill/sd` or upload them with the sender.
+
+| | |
+| --- | --- |
+| Travel | X 620, Y 320, Z 160 mm. The table moves in Y. The carousel and the toolsetter are on the frame, so they are reached from any Y |
+| Carousel | An upright wheel at the right end of X. T1 to T6, T10, T11 and T13 are in pockets 1 to 9, the probe T99 in pocket 14 |
+| Other tools | T12 and T14 in a drawer, to load by hand |
+| Toolsetter | At G59.3, X-140 |
+
+The carousel is Modbus device 3 and answers `G65 P7` like a PicoHAL with the
+[nanoMODBUS plugin](https://github.com/Expatria-Technologies/grblhal_nmbs_plugin) and the files in `picohal_macros`:
+
+| Register 1 | |
+| --- | --- |
+| 1 | Home: to the back and to pocket 1 |
+| 98 | Close: move to the back, then home |
+| 99 | Open: move to the front, under the spindle |
+| 101 to 114 | Open and turn to pocket 1 to 14 |
+
+Coil 0 reads alarm and coil 1 idle. As on the PicoHAL, a number that is written while it is not idle is ignored
+without an error, the log on the page tells when that happens. Its G-code, the RS485 line and the plugin itself are not simulated.
+
+Faults under Carousel on the page: no reply, a move that never ends, an alarm, and a PicoHAL that reads idle too long.
+The cover of the wheel can be hidden there too.
+
+The frame and the table have the main dimensions of [the CAD](https://github.com/Expatria-Technologies/bootstrap-bill-mill),
+and the positions at the carousel are those of `P200`. The time to open or close (3 s) and to turn by
+one pocket (0.5 s) are from a video of the machine. Estimated are the travels, where X0 is on the frame, the toolsetter,
+the diameter of the wheel and the length of its slide. Change them in `machine_models` in
+`machine/machine.c`, `machine/carousel.c` and `machine/billmill/setup.nc`.
+
+### Automatic tests
+
+```
+python3 flexihal/machine/test.py
+```
+
+Runs tool changes on new machines, with faults like no air, a missing tool, or a carousel that is stuck, in alarm or does
+not reply. A test fails when the machine crashes, or when the wrong tool is in the spindle. `--macros <folder>` tests other
+macros on the Bill Mill, `-v` shows what the controller reports, and the names of tests run only those. Tests marked `known`
+show a problem of the macros or the plugin as they are now.
+
 ### What to try
 
 - **Homing**: the machine starts unlocked and can jog without homing, up to the limit switches. `$22=15` makes homing required after a start, `$X` is then refused with error 46. Also try a switch that is stuck on or off, under Sensors. The other end of X and Y trips the hard limit with `$20=0`.
@@ -87,7 +140,7 @@ that already exists keeps its old macros, start it once with `--reset` to get th
 ### Limits
 
 - The probe touches the plate, the table and nothing else. Milling does not remove material.
-- There is no FTP and no Modbus.
+- There is no FTP. Only the Bill Mill has Modbus.
 - The simulator keeps one processor core busy.
 
 ## Only the controller
@@ -116,15 +169,18 @@ The commits of the plugins are pinned as submodules, update them together with `
 The virtual machine is in [machine](machine):
 
 - `machine.h`, `machine.c`: sizes, tools and physics
+- `carousel.h`, `carousel.c`: the carousel of the Bill Mill and its Modbus replies
+- `test.py`: the automatic tests
 - `web.c`: HTTP and WebSocket server, for the page and for the sender
 - `main.c`: the options. A new machine is set up by running `setup.nc` once
-- `web`: the 3D page. `altmill.js` draws the body of the machine after the [AltMill](https://sienci.com) by Sienci Labs, whose CAD is published under CC BY-SA. It is drawn from pictures, is not their CAD and does not have its size: the travels are those of `machine.h`
+- `web`: the 3D page. `billmill.js` draws the Bill Mill after a photo and the main dimensions of [Bill the Bootstrap Mill](https://github.com/Expatria-Technologies/bootstrap-bill-mill) by Expatria Technologies (CERN-OHL-S-2.0), it is not their CAD. `altmill.js` draws the body of the machine after the [AltMill](https://sienci.com) by Sienci Labs, whose CAD is published under CC BY-SA. It is drawn from pictures, is not their CAD and does not have its size: the travels are those of `machine.h`
 - `preview`: a recorded run in the same 3D view, without the simulator. `.github/workflows/preview.yml` publishes it on GitHub Pages
 
-Three things of the core and the simulator got in the way. They are worked around from outside with
+Four things of the core and the simulator got in the way. They are worked around from outside with
 the linker's `--wrap` and by wrapping HAL functions, see the comments in the code:
 
 - `$N0=G65P200` was refused with a random error, as `strtok()` is used for the startup line and, while that
   runs, for the path of the macro.
 - YMODEM uploads were refused, as `fs_posix.c` returns the number of items and not of bytes.
 - Hard limits could trip during homing, and reported the wrong alarm.
+- `G65 P201` did not find `p201.macro`, as names on a FAT card are not case sensitive and those of Linux are.

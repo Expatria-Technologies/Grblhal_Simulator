@@ -46,8 +46,9 @@ void machine_keep_running (void)
 static void usage (void)
 {
     printf("Virtual CNC machine:\n"
+      "    --machine <name>   : altmill (default) or billmill.\n"
       "    --web <port>       : start the machine, with a web server for the 3D view and a sender.\n"
-      "    --data <folder>    : folder for the SD card, the settings and the state of the machine. default = machine\n"
+      "    --data <folder>    : folder for the SD card, the settings and the state of the machine. default = machine, or the name of another machine\n"
       "    --reset            : start with a new machine: deletes the settings and restores the SD card.\n"
       "    --sender <folder>  : folder with flexisender.html, to test a working copy of FlexiSender.\n"
       "    --public           : accept connections from other computers.\n"
@@ -72,18 +73,18 @@ static bool copy_file (const char *from, const char *to)
 }
 
 // Other files on the card are left alone
-static bool fill_sd (const char *sd)
+static bool fill_sd (const char *source, const char *sd)
 {
     char from[1024], to[1024];
     struct dirent *entry;
     bool ok = true;
-    DIR *dir = opendir(MACHINE_SD_DIR);
+    DIR *dir = opendir(source);
 
     if(!dir)
         return false;
     while(ok && (entry = readdir(dir))) {
         if(*entry->d_name != '.') {
-            snprintf(from, sizeof(from), "%s/%s", MACHINE_SD_DIR, entry->d_name);
+            snprintf(from, sizeof(from), "%s/%s", source, entry->d_name);
             snprintf(to, sizeof(to), "%s/%s", sd, entry->d_name);
             ok = copy_file(from, to);
         }
@@ -93,7 +94,7 @@ static bool fill_sd (const char *sd)
     return ok;
 }
 
-static bool first_run (char *program, char *eeprom, char *sd, const char *log)
+static bool first_run (char *program, char *eeprom, char *sd, const char *setup, const char *log)
 {
     char line[256];
     int status;
@@ -103,7 +104,7 @@ static bool first_run (char *program, char *eeprom, char *sd, const char *log)
 
     if(pid == 0) {
         char *args[] = { program, "-n", "-t", "0", "-b", "/dev/null", "-e", eeprom, "-d", sd, NULL };
-        if(!freopen(MACHINE_SETUP, "r", stdin) || !freopen(log, "w", stdout))
+        if(!freopen(setup, "r", stdin) || !freopen(log, "w", stdout))
             _exit(1);
         alarm(60);
         exit(__real_main(10, args));
@@ -137,7 +138,8 @@ static void stop (int signum)
 
 int __wrap_main (int argc, char *argv[])
 {
-    char *args[64], *data = "machine";
+    char *args[64], *data = NULL;
+    const char *sd_files = MACHINE_SD_DIR, *setup = MACHINE_SETUP;
     static char sd[600], eeprom[600], new_eeprom[600], log[600];
     web_options_t web = { .web = MACHINE_WEB_DIR, .sender = MACHINE_SENDER_DIR };
     int n = 0, port = 0;
@@ -148,7 +150,18 @@ int __wrap_main (int argc, char *argv[])
         bool more = i + 1 < argc;
         if(!strcmp(argv[i], "--web") && more)
             port = atoi(argv[++i]);
-        else if(!strcmp(argv[i], "--data") && more)
+        else if(!strcmp(argv[i], "--machine") && more) {
+            machine_model = NULL;
+            i++;
+            for(int k = 0; k < N_MACHINE_MODELS; k++) {
+                if(!strcmp(argv[i], machine_models[k].id))
+                    machine_model = &machine_models[k];
+            }
+            if(machine_model == NULL) {
+                fprintf(stderr, "There is no machine %s, use altmill or billmill\n", argv[i]);
+                return EXIT_FAILURE;
+            }
+        } else if(!strcmp(argv[i], "--data") && more)
             data = argv[++i];
         else if(!strcmp(argv[i], "--sender") && more)
             web.sender = argv[++i];
@@ -167,6 +180,13 @@ int __wrap_main (int argc, char *argv[])
         args[n] = NULL;
         return __real_main(n, args);
     }
+
+    if(machine_model != &machine_models[0]) {
+        sd_files = BILLMILL_SD_DIR;
+        setup = BILLMILL_SETUP;
+    }
+    if(data == NULL)
+        data = machine_model == &machine_models[0] ? "machine" : (char *)machine_model->id;
 
     if(strlen(data) > 100) { // the simulator has little room for the name of the EEPROM file
         fprintf(stderr, "The path of the data folder is too long: %s\n", data);
@@ -200,22 +220,22 @@ int __wrap_main (int argc, char *argv[])
     if(access(eeprom, F_OK)) {
         unlink(machine_state_file); // the tool table and the rack have to match
         printf("Setting up a new machine in %s\n", data);
-        if(!fill_sd(sd)) {
-            fprintf(stderr, "The files for the SD card could not be copied from %s\n", MACHINE_SD_DIR);
+        if(!fill_sd(sd_files, sd)) {
+            fprintf(stderr, "The files for the SD card could not be copied from %s\n", sd_files);
             return EXIT_FAILURE;
         }
         // Under another name until it is complete, a setup that was interrupted is done again
         unlink(new_eeprom);
-        if(!first_run(argv[0], new_eeprom, sd, log) || rename(new_eeprom, eeprom)) {
+        if(!first_run(argv[0], new_eeprom, sd, setup, log) || rename(new_eeprom, eeprom)) {
             unlink(new_eeprom);
             fprintf(stderr, "The settings could not be written, see %s\n", log);
             return EXIT_FAILURE;
         }
     }
 
-    printf("\n  Machine:     http://localhost:%d/\n"
+    printf("\n  %s\n\n  Machine:     http://localhost:%d/\n"
              "  FlexiSender: http://localhost:%d/sender/\n"
-             "  WebSocket:   ws://localhost:%d\n\n", port, port, port);
+             "  WebSocket:   ws://localhost:%d\n\n", machine_model->name, port, port, port);
     fflush(stdout);
 
     static char *own[] = { "-n", "-b", "/dev/null", "-e", eeprom, "-d", sd };
