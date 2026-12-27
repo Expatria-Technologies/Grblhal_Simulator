@@ -6,18 +6,24 @@
 ; Geometry parameters are set by P200.macro.
 ; Position 4 [open drawbar] - 3 [close drawbar] - 2 - 1
 
-; Not homed, the rack is not where the controller thinks it is. After $X the
-; startup line with P200 has not run either: no geometry, and feed rate 0 is
-; error 22
+; Not homed, the rack is not where the controller thinks it is
 ; The spindle is empty here, but tc.macro has already set #4900 to the new tool.
 ; A second try of the same Tn M6 does not set it again and would first return
 ; that tool to its pocket, which is still occupied
-o390 if [#<_homed_state> EQ 0 OR #4932 LE 0]
+o390 if [#<_homed_state> EQ 0]
   #4900 = 0
   #4901 = -1
   G4 P0
   (abort, ATC: home the machine before a tool change)
 o390 endif
+
+; Without P200 there is no geometry, and feed rate 0 is error 22
+o400 if [#4932 LE 0]
+  #4900 = 0
+  #4901 = -1
+  G4 P0
+  (abort, ATC: P200 has not run, no rack positions. Send $N0=G65P200)
+o400 endif
 
 #<y> = [#4921 + [#4901 - 1] * #4940]
 
