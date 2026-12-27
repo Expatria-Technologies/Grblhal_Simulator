@@ -34,8 +34,10 @@
 #define RX_TIMEOUT_MS  50
 
 #define POCKET_ANGLE   (360.0f / CAROUSEL_POCKETS)
-#define TURN_SPEED     150.0f // degrees per second
-#define SLIDE_MS       900.0f
+// Timed in a video of the machine: 3 s for the slide, and half a second from one
+// pocket to the next. A longer turn may be faster on the real one
+#define TURN_SPEED     52.0f // degrees per second
+#define SLIDE_MS       3000.0f
 #define HOMING_MS      600    // switches, after the move to them
 #define DWELL_MS       1000   // g4p1 in 98.gcode
 #define LATE_BUSY_MS   300

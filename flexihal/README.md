@@ -105,11 +105,13 @@ The carousel is Modbus device 3 and answers `G65 P7` like a PicoHAL with the
 Coil 0 reads alarm and coil 1 idle. As on the PicoHAL, a number that is written while it is not idle is ignored
 without an error, the log on the page tells when that happens. Its G-code, the RS485 line and the plugin itself are not simulated.
 
-Under Carousel on the page: no reply, a move that never ends, an alarm, and a PicoHAL that reads idle too long.
+Faults under Carousel on the page: no reply, a move that never ends, an alarm, and a PicoHAL that reads idle too long.
+The cover of the wheel can be hidden there too.
 
 The frame and the table have the main dimensions of [the CAD](https://github.com/Expatria-Technologies/bootstrap-bill-mill),
-and the positions at the carousel are those of `P200`. Estimated are the travels, where X0 is on the frame, the toolsetter,
-the diameter of the wheel, the length of its slide and its speeds. Change them in `machine_models` in
+and the positions at the carousel are those of `P200`. The time to open or close (3 s) and to turn by
+one pocket (0.5 s) are from a video of the machine. Estimated are the travels, where X0 is on the frame, the toolsetter,
+the diameter of the wheel and the length of its slide. Change them in `machine_models` in
 `machine/machine.c`, `machine/carousel.c` and `machine/billmill/setup.nc`.
 
 ### Automatic tests

@@ -376,6 +376,7 @@ $('crashClose').onclick = () => { $('crash').hidden = true; };
 document.querySelectorAll('[data-control]').forEach(b => { b.onclick = () => send('control ' + b.dataset.control); });
 $('air').onchange = e => send('air ' + +e.target.checked);
 $('carouselFault').onchange = e => { send('carousel ' + e.target.value); e.target.blur(); };
+$('carouselCover').onchange = e => { parts.cover.visible = e.target.checked; };
 $('carouselReset').onclick = () => send('carousel reset');
 $('link').onchange = e => send('link ' + +e.target.checked);
 for (const name of ['X', 'Y', 'A']) {
