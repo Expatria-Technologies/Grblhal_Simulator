@@ -37,7 +37,7 @@
     <div><dt>Y</dt><dd id="posY">–</dd></div>
     <div><dt>Z</dt><dd id="posZ">–</dd></div>
   </dl>
-  <p class="note">Where the machine really is. The controller only agrees after homing.</p>
+  <p class="note"><span id="machineName"></span>: where the machine really is. The controller only agrees after homing.</p>
 
   <div class="buttons">
     <button data-control="hold">Feed hold</button>
@@ -55,6 +55,25 @@
     <button id="button" class="wide">Press the drawbar button</button>
     <label class="switch"><input type="checkbox" id="air" checked> Air pressure</label>
     <label class="switch"><input type="checkbox" id="link" checked> Probe in radio range</label>
+  </details>
+
+  <details open id="carousel" hidden>
+    <summary>Carousel</summary>
+    <dl class="facts">
+      <div><dt>Place</dt><dd id="carouselPlace">–</dd></div>
+      <div><dt>PicoHAL</dt><dd id="carouselState">–</dd></div>
+    </dl>
+    <div class="row">
+      <span class="name">Fault</span>
+      <select id="carouselFault" aria-label="Fault of the carousel">
+        <option value="0">None</option>
+        <option value="1">No reply on RS485</option>
+        <option value="2">Stops in the next move, stays busy</option>
+        <option value="3">Alarm in the next move</option>
+        <option value="4">Reads idle 0.3 s too long</option>
+      </select>
+    </div>
+    <button id="carouselReset" class="wide">Switch the PicoHAL off and on</button>
   </details>
 
   <details open>

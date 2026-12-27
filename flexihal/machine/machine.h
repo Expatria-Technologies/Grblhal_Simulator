@@ -1,10 +1,17 @@
 /*
-  machine.h - the virtual CNC machine: a gantry router with limit switches, a
-  tool rack, an ATC spindle, a toolsetter and a wireless touch probe
+  machine.h - the virtual CNC machines, with limit switches, an ATC spindle, a
+  toolsetter and a wireless touch probe:
+
+  altmill   a gantry router with a tool rack
+  billmill  a mill with a fixed bridge and a table that moves in Y, with a tool
+            carousel. The carousel and the toolsetter are on its frame, so the Y
+            axis makes no difference to them
 
   All positions are machine coordinates in mm: 0 is the home position, at the
-  right (X), the back (Y) and the top (Z). Heights are above the table. The browser page gets these values from the simulator, so this is the
-  only place to change them. sd/P200.macro and setup.nc have to match.
+  right (X), the back (Y) and the top (Z). Heights are above the table. The browser
+  page gets these values from the simulator, so this and machine_models in
+  machine.c are the only places to change them. P200.macro and setup.nc of the
+  machine have to match.
 */
 
 #pragma once
@@ -13,12 +20,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "carousel.h"
+
 #define M_AXES 3
 
-// Travel. The home switch is $27 further than 0, as homing sets 0 after the pull-off
-#define TRAVEL_X 600.0f
-#define TRAVEL_Y 400.0f
-#define TRAVEL_Z 160.0f
+// The home switch is $27 further than 0, as homing sets 0 after the pull-off
 #define HOME_SWITCH       2.0f
 #define SWITCH_OVERTRAVEL 3.0f // the far switch trips this much after the travel
 #define HARD_STOP         3.0f // the axis stalls this much after a switch
@@ -31,23 +37,12 @@
 
 #define NOSE_HEIGHT 200.0f // spindle nose above the table at Z0
 
-// Tool rack at the left end. The forks are open towards X+
-#define N_POCKETS     8
-#define RACK_X        -580.0f
-#define RACK_Y        -45.0f // pocket 1
-#define RACK_PITCH    -45.0f
-#define RACK_Z        -130.0f // Z with a tool seated in the fork
 #define TAPER_LENGTH  40.0f
 
-#define SETTER_X      -45.0f
-#define SETTER_Y      -350.0f
-#define SETTER_HEIGHT 50.0f
 #define SETTER_RADIUS 8.0f
 #define SETTER_STROKE 5.0f
 
 // Fixture plate for the probing routines, positions are from its centre
-#define FIXTURE_X      -290.0f
-#define FIXTURE_Y      -200.0f
 #define FIXTURE_W      200.0f
 #define FIXTURE_D      160.0f
 #define FIXTURE_H      25.0f
@@ -70,14 +65,35 @@ typedef struct {
     tool_kind_t kind;
     float diameter;
     float length; // from the spindle nose to the tip
-    int pocket;   // where it is on a new machine, 0: in the drawer
     const char *name;
 } machine_tool_t;
 
 #define N_MACHINE_TOOLS 12
 extern const machine_tool_t machine_tools[N_MACHINE_TOOLS];
 
-// Where a tool is: 1..N_POCKETS in the rack or one of these
+typedef struct {
+    const char *id, *name;
+    float travel[M_AXES];
+    float start[M_AXES];    // a new machine, not homed
+    bool moving_table;      // the table moves in Y, the rest is on the frame
+    float table_x[2];       // ends of the table
+    // Rack or carousel. The pockets are open towards X+ in the rack, X- in the carousel,
+    // which is an upright wheel in the Y-Z plane. Its slide moves it to the back to close
+    bool carousel;
+    int pockets;
+    float rack_x, rack_y, rack_pitch; // carousel: rack_pitch is the radius to the spindle nose
+    float rack_z;           // Z with a tool seated in the pocket
+    float slide;            // carousel: distance from closed to open
+    float setter_x, setter_y, setter_height;
+    float fixture_x, fixture_y;
+    float fixture_min[2], fixture_max[2];
+    int pocket[N_MACHINE_TOOLS]; // of each tool on a new machine, 0: in the drawer
+} machine_model_t;
+
+#define N_MACHINE_MODELS 2
+extern const machine_model_t machine_models[N_MACHINE_MODELS], *machine_model;
+
+// Where a tool is: 1..pockets in the rack or one of these
 #define TOOL_IN_DRAWER  0
 #define TOOL_IN_SPINDLE -1
 
@@ -100,6 +116,7 @@ typedef struct {
     float rpm;             // actual, negative: CCW
     float fixture_x, fixture_y, fixture_angle;
     uint32_t lost_steps;
+    carousel_state_t carousel;
     int controller_tool;
     char state[8];
 } machine_state_t;

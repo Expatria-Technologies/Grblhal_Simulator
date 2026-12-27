@@ -4,7 +4,8 @@ import {
   Scene, PerspectiveCamera, WebGLRenderer, Color, Group, SphereGeometry, ConeGeometry, ExtrudeGeometry, Shape, Path, HemisphereLight, DirectionalLight, BufferGeometry, BufferAttribute,
   LineSegments, LineBasicMaterial, Sprite, SpriteMaterial, CanvasTexture, Vector3, PCFShadowMap, SRGBColorSpace, OrbitControls
 } from './lib/three.min.js';
-import { mat, lamp, mesh, box, rod, buildBody } from './altmill.js';
+import { mat, lamp, mesh, box, rod, buildBody as buildAltMill } from './altmill.js';
+import { buildBody as buildBillMill } from './billmill.js';
 
 const $ = id => document.getElementById(id);
 const KIND = { ENDMILL: 0, BALL: 1, VBIT: 2, DRILL: 3, FACEMILL: 4, PROBE: 5 };
@@ -15,7 +16,7 @@ const IN_DRAWER = 0, IN_SPINDLE = -1;
 let M = null;            // sizes of the machine, sent once
 let state = null;        // latest report
 let socket = null;
-const shown = { p: null, drawbar: 0 };   // what is drawn, follows the reports
+const shown = { p: null, drawbar: 0, slide: 0, angle: 0 };   // what is drawn, follows the reports
 
 // ── Helpers ────────────────────────────────────────────────────
 const light = (material, on) => { material.emissiveIntensity = on ? 1.6 : 0; };
@@ -101,10 +102,7 @@ function buildTool(t) {
   return g;
 }
 
-function build() {
-  buildBody(M, scene, parts);
-
-  // Rack
+function buildRack() {
   const rack = M.rack, h = M.nose + rack.z;
   const first = rack.y, last = rack.y + rack.pitch * (rack.pockets - 1), middle = (first + last) / 2;
   scene.add(box(12, h + 6, Math.abs(last - first) + 50, mat.frame, rack.x - 32, (h + 6) / 2, -middle));
@@ -116,7 +114,14 @@ function build() {
     n.position.copy(V(rack.x - 32, y, h + 18));
     scene.add(n);
   }
+}
 
+function build() {
+  (M.id === 'billmill' ? buildBillMill : buildAltMill)(M, scene, parts);
+  parts.table ??= scene; // what is on the table moves with it
+  document.title = $('machineName').textContent = M.name;
+
+  if (!M.rack.carousel) buildRack();
   // Toolsetter
   const s = M.setter;
   parts.setterLamp = lamp(0xff2a12);
@@ -136,7 +141,7 @@ function build() {
   top.rotation.x = -Math.PI / 2;
   fixture.add(top, rod(f.round / 2, f.featureH, mat.fixture, f.roundX, f.h + f.featureH / 2, -f.bossY),
     box(f.square, f.featureH, f.square, mat.fixture, f.squareX, f.h + f.featureH / 2, -f.bossY));
-  scene.add(fixture);
+  parts.table.add(fixture);
 
   for (const t of M.tools) parts.tools.set(t.id, buildTool(t));
 
@@ -147,7 +152,7 @@ function build() {
   g.setDrawRange(0, 0);
   const line = new LineSegments(g, new LineBasicMaterial({ color: 0x0b6b8a }));
   line.frustumCulled = false;
-  scene.add(line);
+  parts.table.add(line);
 }
 
 // ── Cameras ──────────────────────────────────────────────────────────────────
@@ -155,14 +160,14 @@ let follow = false;
 function setCamera(name) {
   const [tx, ty] = M.travel, narrow = Math.max(1, 1.35 / camera.aspect);
   const views = {
-    machine: [V(-tx / 2 + 640, -ty / 2 - 1920, 800), V(-tx / 2, -ty / 2, -70)],
-    rack: [V(M.rack.x + 330, -ty - 420, 380), V(M.rack.x + 40, -ty / 2 - 10, 110)],
-    work: [V(-230, -640, 330), V(-290, -200, 30)],
+    machine: M.movingTable ? [V(-1010, -2230, 900), V(-300, 0, 50)] : [V(-tx / 2 + 640, -ty / 2 - 1920, 800), V(-tx / 2, -ty / 2, -70)],
+    rack: M.rack.carousel ? [V(-430, -620, 330), V(-90, 60, 20)] : [V(M.rack.x + 330, -ty - 420, 380), V(M.rack.x + 40, -ty / 2 - 10, 110)],
+    work: M.movingTable ? [V(-340, -640, 330), V(-400, 0, 30)] : [V(-230, -640, 330), V(-290, -200, 30)],
     top: [V(-tx / 2, -ty / 2 + 59, 1950), V(-tx / 2, -ty / 2 + 60, 0)]
   };
   follow = name === 'follow';
   if (follow) {
-    const target = V(shown.p[0], shown.p[1], M.nose + shown.p[2] - 40);
+    const target = V(shown.p[0], M.movingTable ? 0 : shown.p[1], M.nose + shown.p[2] - 40);
     controls.target.copy(target);
     camera.position.copy(target).add(V(130, -330, 150));
   } else {
@@ -213,11 +218,14 @@ function draw(now) {
   shown.drawbar += (state.drawbar - shown.drawbar) * k;
   const [x, y, z] = shown.p, nose = M.nose + z;
 
-  parts.gantry.position.z = -y;
-  parts.carriage.position.x = x;
+  parts.move(x, y, z);
+  if (state.carousel) {
+    shown.slide += (state.carousel.slide - shown.slide) * k;
+    shown.angle += (state.carousel.angle - shown.angle) * k;
+    parts.turn(shown.slide, shown.angle);
+  }
   parts.head.position.y = nose;
-  parts.piston.position.y = 240 - 8 * shown.drawbar;
-  parts.chains(x, y);
+  parts.piston.position.y = parts.pistonHeight - 8 * shown.drawbar;
   light(parts.drawbarLamp, state.drawbar > 0.5);
   // Slower than in reality, a real speed would look like it stands still
   parts.rotor.rotation.y -= dt * Math.sign(state.rpm) * Math.min(25, Math.abs(state.rpm) / 60);
@@ -231,7 +239,10 @@ function draw(now) {
       tip = t.l;
       probe = t.kind === KIND.PROBE;
     } else if (at === IN_DRAWER) model.removeFromParent();
-    else {
+    else if (parts.pockets) {
+      if (model.parent !== parts.pockets[at - 1]) parts.pockets[at - 1].add(model);
+      model.position.set(0, 0, 0);
+    } else {
       if (model.parent !== scene) scene.add(model);
       model.position.copy(V(M.rack.x, M.rack.y + M.rack.pitch * (at - 1), M.nose + M.rack.z));
     }
@@ -242,7 +253,7 @@ function draw(now) {
     }
   });
 
-  const s = M.setter, over = Math.hypot(x - s.x, y - s.y) < s.radius + 12;
+  const s = M.setter, over = Math.hypot(x - s.x, M.movingTable ? 0 : y - s.y) < s.radius + 12;
   parts.plunger.position.y = s.height - 7 - (over ? Math.max(0, Math.min(6, s.height - nose + tip)) : 0);
   light(parts.setterLamp, state.sensors[S.SETTER]);
 
@@ -255,9 +266,9 @@ function draw(now) {
   parts.fixture.position.copy(V(state.fixture[0], state.fixture[1], 0));
   parts.fixture.rotation.y = state.fixture[2] * Math.PI / 180;
 
-  addToTrail(V(x, y, nose - tip), state.rpm || (probe && x > M.rack.x + 100 && nose - tip < M.fixture.h + 30));
+  addToTrail(V(x, y, nose - tip), state.rpm || (probe && (M.rack.carousel ? x < M.rack.x - 200 : x > M.rack.x + 100) && nose - tip < M.fixture.h + 30));
   if (follow) {
-    const move = V(x - old[0], y - old[1], z - old[2]);
+    const move = V(x - old[0], M.movingTable ? 0 : y - old[1], z - old[2]);
     controls.target.add(move);
     camera.position.add(move);
   }
@@ -299,12 +310,23 @@ function buildPanel() {
     return row;
   }));
 
+  $('carousel').hidden = !M.rack.carousel;
+  if (M.rack.carousel) document.querySelector('[data-camera=rack]').textContent = 'Carousel';
+
   const f = M.fixture;
   $('fixtureNote').textContent = `${f.w} × ${f.d} mm plate. Bosses and pockets: ${f.round} mm round and ${f.square} × ${f.square} mm. X and Y are the centre, in machine coordinates.`;
 }
 
 function updatePanel() {
   if (!state) return;
+  const c = state.carousel;
+  if (c) {
+    const pocket = ((Math.round(c.angle / 360 * M.rack.pockets) % M.rack.pockets) + M.rack.pockets) % M.rack.pockets + 1;
+    setText($('carouselPlace'), `${c.slide > 0.999 ? 'Open' : c.slide < 0.001 ? 'Closed' : 'Between'}, ${c.homed ? 'pocket ' + pocket : 'not homed'}`);
+    setText($('carouselState'), c.alarm ? 'Alarm' : c.moving ? 'Moving' : c.idle ? 'Idle' : 'Busy');
+    if (document.activeElement !== $('carouselFault')) $('carouselFault').value = c.fault;
+    $('carouselFault').classList.toggle('forced', c.fault !== 0);
+  }
   setText($('state'), state.state);
   $('state').className = state.state;
   setText($('sender'), state.sender ? 'Sender connected' : 'No sender');
@@ -353,6 +375,8 @@ function logEvent(text, crash) {
 $('crashClose').onclick = () => { $('crash').hidden = true; };
 document.querySelectorAll('[data-control]').forEach(b => { b.onclick = () => send('control ' + b.dataset.control); });
 $('air').onchange = e => send('air ' + +e.target.checked);
+$('carouselFault').onchange = e => { send('carousel ' + e.target.value); e.target.blur(); };
+$('carouselReset').onclick = () => send('carousel reset');
 $('link').onchange = e => send('link ' + +e.target.checked);
 for (const name of ['X', 'Y', 'A']) {
   $('fixture' + name).onchange = () => {
@@ -377,7 +401,11 @@ function connect() {
     else {
       const firstReport = !state;
       state = message;
-      if (firstReport) { shown.p = [...state.p]; setCamera('machine'); }
+      if (firstReport) {
+        shown.p = [...state.p];
+        if (state.carousel) { shown.slide = state.carousel.slide; shown.angle = state.carousel.angle; }
+        setCamera('machine');
+      }
       updatePanel();
     }
   };

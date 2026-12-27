@@ -11,6 +11,8 @@
 #include "web.h"
 #include "machine.h"
 
+extern void sd_file_name (char *name); // flexihal_board.c
+
 #include "grbl/hal.h"
 #include "grbl/protocol.h"
 #include "grbl/task.h"
@@ -196,12 +198,17 @@ static void stream_changed (void *data)
 // On the simulator thread, as an interrupt
 static void on_tick (void)
 {
-    static bool connected = false;
+    static bool connected = false, started = false;
     static uint32_t settle = 0;
 
     pthread_mutex_lock(&lock);
 
-    if(sender_connected != connected) {
+    // The end of a macro restores the stream it was started from. So a sender that comes
+    // while the startup line runs P200 has to wait, or it would never be listened to
+    if(!started && sender_connected && hal.stream.file)
+        ;
+    else if(sender_connected != connected) {
+        started = true;
         connected = sender_connected;
         settle = 20; // ms for the foreground to change the stream
         stream_rx_flush();
@@ -374,15 +381,17 @@ static bool read_frames (client_t *c)
 
 static void send_geometry (client_t *c)
 {
+    const machine_model_t *mm = machine_model;
     char text[4096];
 
     int n = snprintf(text, sizeof(text),
-        "{\"machine\":{\"travel\":[%g,%g,%g],\"nose\":%g,"
-        "\"rack\":{\"x\":%g,\"y\":%g,\"z\":%g,\"pitch\":%g,\"pockets\":%d},"
+        "{\"machine\":{\"id\":\"%s\",\"name\":\"%s\",\"movingTable\":%d,\"travel\":[%g,%g,%g],\"nose\":%g,"
+        "\"rack\":{\"x\":%g,\"y\":%g,\"z\":%g,\"pitch\":%g,\"pockets\":%d,\"carousel\":%d,\"slide\":%g},\"table\":[%g,%g],"
         "\"setter\":{\"x\":%g,\"y\":%g,\"height\":%g,\"radius\":%g},"
         "\"fixture\":{\"w\":%g,\"d\":%g,\"h\":%g,\"featureH\":%g,\"featureDepth\":%g,\"round\":%g,\"square\":%g,\"roundX\":%g,\"squareX\":%g,\"bossY\":%g,\"pocketY\":%g},\"tools\":[",
-        TRAVEL_X, TRAVEL_Y, TRAVEL_Z, NOSE_HEIGHT, RACK_X, RACK_Y, RACK_Z, RACK_PITCH, N_POCKETS,
-        SETTER_X, SETTER_Y, SETTER_HEIGHT, SETTER_RADIUS,
+        mm->id, mm->name, mm->moving_table, mm->travel[0], mm->travel[1], mm->travel[2], NOSE_HEIGHT,
+        mm->rack_x, mm->rack_y, mm->rack_z, mm->rack_pitch, mm->pockets, mm->carousel, mm->slide, mm->table_x[0], mm->table_x[1],
+        mm->setter_x, mm->setter_y, mm->setter_height, SETTER_RADIUS,
         FIXTURE_W, FIXTURE_D, FIXTURE_H, FEATURE_H, FEATURE_DEPTH, ROUND_D, SQUARE_W, ROUND_X, SQUARE_X, BOSS_Y, POCKET_Y);
 
     for(int i = 0; i < N_MACHINE_TOOLS; i++) {
@@ -413,6 +422,9 @@ static void send_state (void)
         s.pos[0], s.pos[1], s.pos[2], s.state, sender, s.tool >= 0 ? machine_tools[s.tool].id : 0, s.tool_loose, s.controller_tool, s.drawbar, s.drawbar_cmd, s.air, s.button, s.probe_link,
         s.rpm, s.flood, s.mist, s.setter_air, (unsigned)s.lost_steps, s.fixture_x, s.fixture_y, s.fixture_angle);
 
+    if(machine_model->carousel)
+        n += snprintf(text + n, sizeof(text) - (size_t)n, ",\"carousel\":{\"slide\":%.4f,\"angle\":%.2f,\"moving\":%d,\"idle\":%d,\"alarm\":%d,\"homed\":%d,\"fault\":%d}",
+            s.carousel.slide, s.carousel.angle, s.carousel.moving, s.carousel.idle, s.carousel.alarm, s.carousel.homed, s.carousel.fault);
     n += snprintf(text + n, sizeof(text) - (size_t)n, ",\"at\":[");
     for(int i = 0; i < N_MACHINE_TOOLS; i++)
         n += snprintf(text + n, sizeof(text) - (size_t)n, "%s%d", i ? "," : "", s.tool_at[i]);
@@ -616,6 +628,7 @@ static void upload (client_t *c, const char *type, uint8_t *body, size_t length)
         if(stop) {
             snprintf(name, sizeof(name), "%.*s", (int)strcspn((char *)file + 10, "\"\r\n"), (char *)file + 10);
             if(*name && *name != '.' && !strpbrk(name, "/\\")) {
+                sd_file_name(name);
                 snprintf(path, sizeof(path), "%s/%s", options.sd, name);
                 FILE *out = fopen(path, "wb");
                 if(out) {

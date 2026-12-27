@@ -54,6 +54,8 @@ summary { font-weight: 650; cursor: pointer; }
 .led { width: 11px; height: 11px; flex: none; border-radius: 50%; background: #c3cace; }
 .led.on { background: var(--on); }
 .row select { width: 88px; padding: 3px; border: 1px solid var(--line); border-radius: 5px; background: var(--field); }
+#carouselFault { width: 230px; }
+#carouselReset { margin-top: 6px; }
 .row select.forced { border-color: var(--bad); color: var(--bad); }
 #fixture { display: flex; gap: 8px; margin-top: 8px; }
 #fixture label { flex: 1; color: var(--muted); }

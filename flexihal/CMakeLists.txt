@@ -19,6 +19,7 @@ add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/.. simulator)
 
 target_sources(grblHAL_sim PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/flexihal_board.c
+    ${CMAKE_CURRENT_LIST_DIR}/machine/carousel.c
     ${CMAKE_CURRENT_LIST_DIR}/machine/main.c
     ${CMAKE_CURRENT_LIST_DIR}/machine/machine.c
     ${CMAKE_CURRENT_LIST_DIR}/machine/web.c
@@ -34,8 +35,8 @@ target_compile_definitions(grblHAL_sim PRIVATE
     BOARD_FLEXI_HAL=1
 )
 # main.c mounts the -d directory, flexihal_board.c adds the plugins there
-# machine/main.c handles the options of the virtual machine. strtok, vfs_read, vfs_write: see flexihal_board.c
-target_link_options(grblHAL_sim PRIVATE -Wl,--wrap=fs_posix_mount -Wl,--wrap=main -Wl,--wrap=strtok -Wl,--wrap=vfs_read -Wl,--wrap=vfs_write)
+# machine/main.c handles the options of the virtual machine. strtok and vfs_*: see flexihal_board.c
+target_link_options(grblHAL_sim PRIVATE -Wl,--wrap=fs_posix_mount -Wl,--wrap=main -Wl,--wrap=strtok -Wl,--wrap=vfs_open -Wl,--wrap=vfs_stat -Wl,--wrap=vfs_locate_file -Wl,--wrap=vfs_read -Wl,--wrap=vfs_write)
 # A driver.h that adds YMODEM to the SD card plugin
 target_include_directories(grblHAL_sim BEFORE PRIVATE ${CMAKE_CURRENT_LIST_DIR}/machine/include)
 set_target_properties(grblHAL_sim PROPERTIES
@@ -65,6 +66,16 @@ foreach(name tc.macro ts.macro P392.macro P393.macro)
 endforeach()
 foreach(name P200.macro P390.macro P391.macro tooltable.tbl demo.nc)
     configure_file(${MACHINE_DIR}/sd/${name} ${MACHINE_SD}/${name} COPYONLY)
+endforeach()
+
+# The Bill Mill runs the controller macros of the plugin as they are
+set(BILLMILL_SD ${CMAKE_BINARY_DIR}/billmill-sd)
+file(REMOVE_RECURSE ${BILLMILL_SD})
+file(MAKE_DIRECTORY ${BILLMILL_SD})
+file(GLOB BILLMILL_MACROS CONFIGURE_DEPENDS ${FLEXIHAL_ATC_DIR}/controller_macros/*.macro)
+foreach(file ${BILLMILL_MACROS} ${MACHINE_DIR}/billmill/tooltable.tbl ${MACHINE_DIR}/sd/demo.nc)
+    get_filename_component(name ${file} NAME)
+    configure_file(${file} ${BILLMILL_SD}/${name} COPYONLY)
 endforeach()
 
 # P394 only moves X to the toolsetter, as Y is the same at the plugin's own
@@ -97,5 +108,7 @@ endif()
 target_compile_definitions(grblHAL_sim PRIVATE
     MACHINE_SD_DIR="${MACHINE_SD}"
     MACHINE_SETUP="${MACHINE_DIR}/setup.nc"
+    BILLMILL_SD_DIR="${BILLMILL_SD}"
+    BILLMILL_SETUP="${MACHINE_DIR}/billmill/setup.nc"
     MACHINE_WEB_DIR="${MACHINE_DIR}/web"
     MACHINE_SENDER_DIR="${MACHINE_SENDER_DIR}")

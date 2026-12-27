@@ -26,25 +26,25 @@ export const box = (w, h, d, material, x, y, z) => mesh(new BoxGeometry(w, h, d)
 export const rod = (r, h, material, x, y, z, top = r) => mesh(new CylinderGeometry(top, r, h, 32), material, x, y, z);
 
 // Rods along X and Z of the scene
-function rodX(r, l, material, x, y, z) {
+export function rodX(r, l, material, x, y, z) {
   const m = rod(r, l, material, x, y, z);
   m.rotation.z = Math.PI / 2;
   return m;
 }
-function rodZ(r, l, material, x, y, z) {
+export function rodZ(r, l, material, x, y, z) {
   const m = rod(r, l, material, x, y, z);
   m.rotation.x = Math.PI / 2;
   return m;
 }
 
 // A plate cut to an outline, with holes
-function plate(points, holes, thickness, material) {
+export function plate(points, holes, thickness, material) {
   const at = ([x, y]) => ({ x, y }), shape = new Shape(points.map(at));
   for (const h of holes) shape.holes.push(new Path(h.map(at)));
   return mesh(new ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false }), material);
 }
 
-function limitSwitch(parent, x, y, z) {
+export function limitSwitch(parent, x, y, z) {
   const material = lamp(0xff2a12);
   parent.add(box(16, 12, 12, mat.box, x, y, z), box(8, 3, 8, material, x, y + 7.5, z));
   return material;
@@ -72,7 +72,7 @@ function chain(parent, slack, radius, size, place) {
 
 // ── Machine ──────────────────────────────────────────────────────────────────
 // Fills in parts.gantry, .carriage, .head, .rotor, .piston, .drawbarLamp and .switches, and
-// parts.chains(x, y) that lays the cable chains
+// parts.chains(x, y) that lays the cable chains and parts.move(x, y, z)
 export function buildBody(M, scene, parts) {
   const [tx, ty] = M.travel, cx = -tx / 2;
   const side = 115, outer = side + 40;                 // Y extrusions, from the ends of the X travel
@@ -180,5 +180,11 @@ export function buildBody(M, scene, parts) {
   parts.chains = (x, y) => {
     alongX(cx, x + 45);
     alongY(ty / 2, -y - 50);
+  };
+  parts.pistonHeight = 240;
+  parts.move = (x, y) => {
+    gantry.position.z = -y;
+    carriage.position.x = x;
+    parts.chains(x, y);
   };
 }

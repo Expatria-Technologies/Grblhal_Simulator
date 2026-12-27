@@ -9,6 +9,8 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
+#include <dirent.h>
 
 #include "driver.h"
 
@@ -158,6 +160,10 @@ bool __wrap_fs_posix_mount (const char *path, const char *dir)
     atc_init();
     atci_init();
 
+    // Also while a new machine is set up: $N0 is only stored when P200 can run
+    if(machine_model->carousel)
+        carousel_init();
+
     // After the plugins, so that the spindle is set through them first
     if(machine_enabled) {
         machine_init(machine_state_file);
@@ -195,4 +201,65 @@ size_t __wrap_vfs_read (void *buffer, size_t size, size_t count, vfs_file_t *fil
 size_t __wrap_vfs_write (const void *buffer, size_t size, size_t count, vfs_file_t *file)
 {
     return __real_vfs_write(buffer, 1, size * count, file);
+}
+
+// Names on the SD card of a real board are not case sensitive: G65 P201 opens
+// P201.macro, and the plugin has it as p201.macro. Changes the name of a file in
+// the root to that of the file that is there, one with the same case first.
+void sd_file_name (char *name)
+{
+    struct dirent *entry;
+    char *leaf = name + (*name == '/'), found[256] = "";
+    DIR *dir;
+
+    if(mount_dir == NULL || strchr(leaf, '/') || (dir = opendir(mount_dir)) == NULL)
+        return;
+
+    while((entry = readdir(dir))) {
+        if(!strcasecmp(entry->d_name, leaf) && (*found == '\0' || !strcmp(entry->d_name, leaf)))
+            strcpy(found, entry->d_name);
+    }
+    closedir(dir);
+
+    if(*found)
+        strcpy(leaf, found); // same length
+}
+
+vfs_file_t *__real_vfs_open (const char *filename, const char *mode);
+int __real_vfs_stat (const char *filename, vfs_stat_t *st);
+
+vfs_file_t *__wrap_vfs_open (const char *filename, const char *mode)
+{
+    char name[256];
+
+    if(strlen(filename) >= sizeof(name))
+        return NULL;
+    sd_file_name(strcpy(name, filename));
+
+    return __real_vfs_open(name, mode);
+}
+
+int __wrap_vfs_stat (const char *filename, vfs_stat_t *st)
+{
+    char name[256];
+
+    if(strlen(filename) >= sizeof(name))
+        return -1;
+    sd_file_name(strcpy(name, filename));
+
+    return __real_vfs_stat(name, st);
+}
+
+const char *__real_vfs_locate_file (const char *filename);
+
+// Used by G65
+const char *__wrap_vfs_locate_file (const char *filename)
+{
+    static char name[256];
+
+    if(strlen(filename) >= sizeof(name))
+        return NULL;
+    sd_file_name(strcpy(name, filename));
+
+    return __real_vfs_locate_file(name);
 }
