@@ -11,6 +11,13 @@
 ; goes past the clamping position, the tool present sensor reads "no tool", and
 ; $DRBC then stops the machine when that sensor is enabled (bit 1 of $961).
 
+; Not homed, the rack is not where the controller thinks it is. After $X the
+; startup line with P200 has not run either: no geometry, and feed rate 0 is
+; error 22
+o391 if [#<_homed_state> EQ 0 OR #4932 LE 0]
+  (abort, ATC: home the machine before a tool change)
+o391 endif
+
 #<y> = [#4921 + [#4901 - 1] * #4940]
 
 ; Safe position
