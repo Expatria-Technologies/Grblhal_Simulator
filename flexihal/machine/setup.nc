@@ -49,4 +49,5 @@ $20=1
 $21=1
 $40=1
 $N0=G65P200
+; Saves the settings. Without it the simulator can stop before $N0 is written
 G4 P0
