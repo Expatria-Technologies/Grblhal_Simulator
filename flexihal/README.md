@@ -71,7 +71,7 @@ after a restart, or after it ran into a hard stop. The SD card has the real `tc.
 
 ### What to try
 
-- **Homing**: a switch that is stuck on or off, under Sensors. The other end of X and Y trips the hard limit with `$20=0`.
+- **Homing**: the machine starts unlocked and can jog without homing, up to the limit switches. `$22=15` makes homing required after a start, `$X` is then refused with error 46. Also try a switch that is stuck on or off, under Sensors. The other end of X and Y trips the hard limit with `$20=0`.
 - **Drawbar and tool detection**: a tool change without air, or with a tool taken out of its pocket under Tools.
   A sensor that is stuck. `M3` with the drawbar open, or the drawbar button while the spindle turns.
 - **Loading by hand**: `T12 M6` waits. Press the drawbar button, choose Spindle for T12 under Tools, release the
