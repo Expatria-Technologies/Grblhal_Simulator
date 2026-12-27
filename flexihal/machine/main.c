@@ -93,39 +93,75 @@ static bool fill_sd (const char *sd)
     return ok;
 }
 
+// Number of lines answered with ok, -1 after an error
+static int count_ok (const char *log)
+{
+    char line[256];
+    int n = 0;
+    FILE *file = fopen(log, "r");
+
+    while(file && n >= 0 && fgets(line, sizeof(line), file)) {
+        if(!strncmp(line, "ok", 2))
+            n++;
+        else if(!strncmp(line, "error:", 6) && n) // the first one is for the new EEPROM
+            n = -1;
+    }
+    if(file)
+        fclose(file);
+
+    return n;
+}
+
+// The simulator stops when its input ends and it looks idle, which may be before
+// the last settings are written. So the input is kept open until every line of
+// setup.nc is answered.
 static bool first_run (char *program, char *eeprom, char *sd, const char *log)
 {
     char line[256];
-    int status;
+    int status, input[2], lines = 0, answered = 0;
+    FILE *setup = fopen(MACHINE_SETUP, "r");
 
+    if(!setup)
+        return false;
+    if(pipe(input)) {
+        fclose(setup);
+        return false;
+    }
+
+    unlink(log);
     fflush(stdout);
     pid_t pid = fork();
 
     if(pid == 0) {
         char *args[] = { program, "-n", "-t", "0", "-b", "/dev/null", "-e", eeprom, "-d", sd, NULL };
-        if(!freopen(MACHINE_SETUP, "r", stdin) || !freopen(log, "w", stdout))
+        close(input[1]);
+        if(dup2(input[0], STDIN_FILENO) < 0 || !freopen(log, "w", stdout))
             _exit(1);
+        close(input[0]);
+        setvbuf(stdout, NULL, _IOLBF, BUFSIZ);
         alarm(60);
         exit(__real_main(10, args));
     }
-    if(pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status) || WEXITSTATUS(status))
+
+    close(input[0]);
+    // The file is far smaller than the buffer of a pipe, this does not block
+    while(pid > 0 && fgets(line, sizeof(line), setup)) {
+        if(write(input[1], line, strlen(line)) < 0)
+            break;
+        lines++;
+    }
+    fclose(setup);
+
+    bool running = pid > 0;
+    while(running && (answered = count_ok(log)) >= 0 && answered < lines) {
+        usleep(20000);
+        running = waitpid(pid, &status, WNOHANG) == 0;
+    }
+    close(input[1]);
+    if(running && waitpid(pid, &status, 0) != pid)
         return false;
 
-    // Every line has to be accepted. The alarm at the end is normal: the machine is not homed
-    bool ok = false;
-    FILE *file = fopen(log, "r");
-    while(file && fgets(line, sizeof(line), file)) {
-        if(!strncmp(line, "ok", 2))
-            ok = true;
-        else if(!strncmp(line, "error:", 6) && ok) { // the first one is for the new EEPROM
-            ok = false;
-            break;
-        }
-    }
-    if(file)
-        fclose(file);
-
-    return ok;
+    return pid > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0 && lines && count_ok(log) == lines;
 }
 
 static void stop (int signum)
@@ -138,7 +174,7 @@ static void stop (int signum)
 int __wrap_main (int argc, char *argv[])
 {
     char *args[64], *data = "machine";
-    static char sd[600], eeprom[600], log[600];
+    static char sd[600], eeprom[600], new_eeprom[600], log[600];
     web_options_t web = { .web = MACHINE_WEB_DIR, .sender = MACHINE_SENDER_DIR };
     int n = 0, port = 0;
     bool reset = false;
@@ -175,6 +211,7 @@ int __wrap_main (int argc, char *argv[])
 
     snprintf(sd, sizeof(sd), "%s/sd", data);
     snprintf(eeprom, sizeof(eeprom), "%s/EEPROM.DAT", data);
+    snprintf(new_eeprom, sizeof(new_eeprom), "%s/EEPROM.NEW", data);
     snprintf(log, sizeof(log), "%s/setup.log", data);
     snprintf(machine_state_file, sizeof(machine_state_file), "%s/MACHINE.DAT", data);
 
@@ -203,8 +240,10 @@ int __wrap_main (int argc, char *argv[])
             fprintf(stderr, "The files for the SD card could not be copied from %s\n", MACHINE_SD_DIR);
             return EXIT_FAILURE;
         }
-        if(!first_run(argv[0], eeprom, sd, log)) {
-            unlink(eeprom);
+        // Under another name until it is complete, a setup that was interrupted is done again
+        unlink(new_eeprom);
+        if(!first_run(argv[0], new_eeprom, sd, log) || rename(new_eeprom, eeprom)) {
+            unlink(new_eeprom);
             fprintf(stderr, "The settings could not be written, see %s\n", log);
             return EXIT_FAILURE;
         }
