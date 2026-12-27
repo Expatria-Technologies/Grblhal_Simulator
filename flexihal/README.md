@@ -69,6 +69,9 @@ answers with its inputs. So it can be somewhere else than the controller thinks,
 after a restart, or after it ran into a hard stop. The SD card has the real `tc.macro`, `ts.macro`, `P392`, `P393` and
 `P394` of the plugin. `P200`, `P390` and `P391` in [machine/sd](machine/sd) are made for this rack.
 
+Home the machine before a tool change: `P390` and `P391` refuse it otherwise (error 253). A machine folder
+that already exists keeps its old macros, start it once with `--reset` to get the new ones.
+
 ### What to try
 
 - **Homing**: a switch that is stuck on or off, under Sensors. The other end of X and Y trips the hard limit with `$20=0`.
