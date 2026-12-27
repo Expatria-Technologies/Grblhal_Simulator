@@ -174,7 +174,7 @@ static void stop (int signum)
 int __wrap_main (int argc, char *argv[])
 {
     char *args[64], *data = "machine";
-    static char sd[600], eeprom[600], log[600];
+    static char sd[600], eeprom[600], new_eeprom[600], log[600];
     web_options_t web = { .web = MACHINE_WEB_DIR, .sender = MACHINE_SENDER_DIR };
     int n = 0, port = 0;
     bool reset = false;
@@ -211,6 +211,7 @@ int __wrap_main (int argc, char *argv[])
 
     snprintf(sd, sizeof(sd), "%s/sd", data);
     snprintf(eeprom, sizeof(eeprom), "%s/EEPROM.DAT", data);
+    snprintf(new_eeprom, sizeof(new_eeprom), "%s/EEPROM.NEW", data);
     snprintf(log, sizeof(log), "%s/setup.log", data);
     snprintf(machine_state_file, sizeof(machine_state_file), "%s/MACHINE.DAT", data);
 
@@ -239,8 +240,10 @@ int __wrap_main (int argc, char *argv[])
             fprintf(stderr, "The files for the SD card could not be copied from %s\n", MACHINE_SD_DIR);
             return EXIT_FAILURE;
         }
-        if(!first_run(argv[0], eeprom, sd, log)) {
-            unlink(eeprom);
+        // Under another name until it is complete, a setup that was interrupted is done again
+        unlink(new_eeprom);
+        if(!first_run(argv[0], new_eeprom, sd, log) || rename(new_eeprom, eeprom)) {
+            unlink(new_eeprom);
             fprintf(stderr, "The settings could not be written, see %s\n", log);
             return EXIT_FAILURE;
         }
