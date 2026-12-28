@@ -174,7 +174,6 @@ TESTS = {}
 
 
 KNOWN = {}
-STOP_HOMES = 'the plugin stops with a reset, which runs $N0=G65P200, and that homes the carousel with the spindle in it'
 
 
 def test(f):
@@ -305,7 +304,6 @@ def no_air(m):
 
 
 @test
-@known_problem(STOP_HOMES)
 def no_air_return(m):
     """The drawbar does not open to return a tool, which stays in the spindle"""
     m.ready()
@@ -316,8 +314,44 @@ def no_air_return(m):
     assert m.state['tool'] == 1
 
 
+def stuck_in_carousel(m):
+    """The drawbar does not open to return T1, which stops the machine in the pocket. Then the air is back"""
+    m.ready()
+    m.change(1)
+    m.page.send('air 0')
+    m.change(5, 'fails')
+    m.said('spindle is in the carousel')
+    m.page.send('air 1')
+
+
+def leave_carousel(m):
+    m.ok('G53 G1 X-80.71 F2000', 'G53 G0 Z0', 'G4 P0', 'G65 P200', 'G4 P0')
+    m.change(5)
+    m.change(1)
+    m.no_crash()
+
+
 @test
-@known_problem(STOP_HOMES)
+def recover(m):
+    """After a stop in the carousel: out in X, up, and G65 P200"""
+    stuck_in_carousel(m)
+    leave_carousel(m)
+
+
+@test
+def refused_in_carousel(m):
+    """M6 and $TCRETURN are refused in the carousel, and the steps of the message lead out"""
+    stuck_in_carousel(m)
+    m.change(5, 'fails')
+    m.do('$TCRETURN')
+    m.wait(lambda s: sum('[MSG:Error: ATC: the spindle is in the carousel' in line for line in m.output) == 2)
+    m.no_crash()
+    assert m.state['tool'] == 1
+    m.ok('$X', 'M960 P0')
+    leave_carousel(m)
+
+
+@test
 def empty_pocket(m):
     """The tool is not in its pocket"""
     m.ready()
