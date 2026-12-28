@@ -256,6 +256,17 @@ def startup(m):
 
 
 @test
+def home(m):
+    """X homes at the left, away from the carousel, and the startup line homes the carousel"""
+    m.do('$H')
+    m.wait(lambda s: s['state'] == 'Idle')
+    assert abs(m.state['p'][0] + 618) < 0.1 and abs(m.state['p'][2] + 2) < 0.1, f'home is at {m.state["p"]}'
+    m.ok('G53 G0 X-300 Z-10', 'G4 P0')
+    m.wait(lambda s: abs(s['p'][0] + 300) < 0.1 and abs(s['p'][2] + 10) < 0.1, 10)
+    assert m.state['carousel']['homed'], 'the carousel is not homed'
+
+
+@test
 def no_reply(m):
     """RS485 is disconnected"""
     m.ready()

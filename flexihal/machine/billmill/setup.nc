@@ -13,7 +13,7 @@ $132=160
 $30=24000
 $5=0
 $6=0
-$23=0
+$23=1
 $24=100
 $25=3000
 $26=50
@@ -44,9 +44,9 @@ G53 G0 X-300 Y-155
 G4 P0
 G30.1
 G4 P0
-$22=11
+$22=3
 $20=1
-$21=1
+$21=0
 $40=1
 $N0=G65P200
 ; Saves the settings. Without it the simulator can stop before $N0 is written

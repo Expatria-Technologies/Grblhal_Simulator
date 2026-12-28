@@ -42,6 +42,7 @@ const machine_model_t machine_models[N_MACHINE_MODELS] = {
     {
         .id = "altmill", .name = "AltMill",
         .travel = { 600.0f, 400.0f, 160.0f },
+        .switch_max = 2.0f, .switch_min = 3.0f, // homing sets 0 after the pull-off ($27)
         .start = { -250.0f, -120.0f, -30.0f },
         .table_x = { -10000.0f, 10000.0f },
         .pockets = 8, .rack_x = -580.0f, .rack_y = -45.0f, .rack_pitch = -45.0f, .rack_z = -130.0f,
@@ -56,6 +57,7 @@ const machine_model_t machine_models[N_MACHINE_MODELS] = {
         // centre. Estimates: that offset, the travels, the wheel, its slide and the toolsetter
         .id = "billmill", .name = "Bill Mill",
         .travel = { 620.0f, 320.0f, 160.0f },
+        .switch_max = 0.0f, .switch_min = 0.0f, // homing sets 0 and -$130 at the switches
         .start = { -250.0f, -120.0f, -30.0f },
         .moving_table = true,
         .table_x = { -600.0f, -200.0f },
@@ -258,7 +260,7 @@ static void update_limits (void)
 
     for(int i = 0; i < M_AXES; i++) {
         float margin = switch_on[i] ? SWITCH_HYSTERESIS : 0.0f;
-        switch_on[i] = m.pos[i] >= HOME_SWITCH - margin || m.pos[i] <= -machine_model->travel[i] - SWITCH_OVERTRAVEL + margin;
+        switch_on[i] = m.pos[i] >= machine_model->switch_max - margin || m.pos[i] <= -machine_model->travel[i] - machine_model->switch_min + margin;
         if(sense((machine_sensor_t)(Sensor_LimitX + i), switch_on[i]))
             pins |= 1 << i;
     }
@@ -713,8 +715,8 @@ static void load (void)
     }
 
     for(int i = 0; i < M_AXES; i++) {
-        steps_max[i] = (int32_t)((HOME_SWITCH + HARD_STOP) * (float)steps_per_mm[i]);
-        steps_min[i] = (int32_t)(-(machine_model->travel[i] + SWITCH_OVERTRAVEL + HARD_STOP) * (float)steps_per_mm[i]);
+        steps_max[i] = (int32_t)((machine_model->switch_max + HARD_STOP) * (float)steps_per_mm[i]);
+        steps_min[i] = (int32_t)(-(machine_model->travel[i] + machine_model->switch_min + HARD_STOP) * (float)steps_per_mm[i]);
         steps[i] = (int32_t)lroundf(pos[i] * (float)steps_per_mm[i]);
         steps[i] = steps[i] < steps_min[i] ? steps_min[i] : steps[i] > steps_max[i] ? steps_max[i] : steps[i];
         m.pos[i] = (float)steps[i] / (float)steps_per_mm[i];

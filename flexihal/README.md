@@ -87,7 +87,7 @@ own, copy them to `billmill/sd` or upload them with the sender.
 
 | | |
 | --- | --- |
-| Travel | X 620, Y 320, Z 160 mm. The table moves in Y. The carousel and the toolsetter are on the frame, so they are reached from any Y |
+| Travel | X 620, Y 320, Z 160 mm. X homes at the left, away from the carousel, so home is X-618 Y-2 Z-2. Hard limits are off (`$21=0`), as the macros go to Z0, where the switch is. The table moves in Y. The carousel and the toolsetter are on the frame, so they are reached from any Y |
 | Carousel | An upright wheel at the right end of X. T1 to T6, T10, T11 and T13 are in pockets 1 to 9, the probe T99 in pocket 14 |
 | Other tools | T12 and T14 in a drawer, to load by hand |
 | Toolsetter | At G59.3, X-140 |
