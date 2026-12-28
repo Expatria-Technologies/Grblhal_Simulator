@@ -7,8 +7,8 @@
             carousel. The carousel and the toolsetter are on its frame, so the Y
             axis makes no difference to them
 
-  All positions are machine coordinates in mm: 0 is the home position, at the
-  right (X), the back (Y) and the top (Z). Heights are above the table. The browser
+  All positions are machine coordinates in mm: 0 is at the right (X), the back (Y)
+  and the top (Z), and home too, but for X of the Bill Mill: that is at the left. Heights are above the table. The browser
   page gets these values from the simulator, so this and machine_models in
   machine.c are the only places to change them. P200.macro and setup.nc of the
   machine have to match.
@@ -24,9 +24,6 @@
 
 #define M_AXES 3
 
-// The home switch is $27 further than 0, as homing sets 0 after the pull-off
-#define HOME_SWITCH       2.0f
-#define SWITCH_OVERTRAVEL 3.0f // the far switch trips this much after the travel
 #define HARD_STOP         3.0f // the axis stalls this much after a switch
 #define SWITCH_HYSTERESIS 0.1f
 
@@ -74,6 +71,7 @@ extern const machine_tool_t machine_tools[N_MACHINE_TOOLS];
 typedef struct {
     const char *id, *name;
     float travel[M_AXES];
+    float switch_max, switch_min; // the switches of all axes: this much above 0, and below the travel
     float start[M_AXES];    // a new machine, not homed
     bool moving_table;      // the table moves in Y, the rest is on the frame
     float table_x[2];       // ends of the table
