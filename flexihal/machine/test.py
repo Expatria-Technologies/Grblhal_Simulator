@@ -279,13 +279,15 @@ def carousel_alarm(m):
     """The PicoHAL goes into alarm during a move"""
     m.ready()
     m.fault('alarm')
+    start = time.time()
     m.change(1, 'fails')
+    assert time.time() - start < 10, 'the alarm is only seen as a timeout'
+    m.said('P201: carousel alarm')
     assert m.state['carousel']['alarm']
     m.stayed_out()
 
 
 @test
-@known_problem('P390 and P391 write the next command at once if P201 reads idle too early, and it is ignored')
 def late_busy(m):
     """The PicoHAL still reads idle for 0.3 s after a command"""
     m.ready()
