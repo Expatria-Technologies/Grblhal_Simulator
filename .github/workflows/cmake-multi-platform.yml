@@ -2,9 +2,9 @@ name: CMake/Build/Test on multiple platforms
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "expatria_dev" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "expatria_dev" ]
 
 jobs:
   build:
