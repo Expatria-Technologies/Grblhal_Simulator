@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <termios.h>
+#include <signal.h>
 #include <fcntl.h>
 #include <time.h>
 #include <sys/time.h>
@@ -36,26 +37,54 @@
 // raw mode (and STDIN made non-blocking) once at startup instead of on every
 // poll, so platform_poll_stdin() can be a single non-blocking read().
 static struct termios orig_termios;
-static int termios_saved = 0;
+static volatile sig_atomic_t termios_saved = 0;
 static int orig_stdin_flags = 0;
-static int stdin_flags_saved = 0;
+static volatile sig_atomic_t stdin_flags_saved = 0;
 
 //restore STDIN to the state it had before platform_init()
+//NOTE: called from signal handlers too, only async-signal-safe functions here
 static void platform_restore_terminal(void)
 {
     if (termios_saved) {
-        tcsetattr(STDIN_FILENO, TCSANOW, &orig_termios);
         termios_saved = 0;
+        // In the background the terminal belongs to the shell, and
+        // tcsetattr() would stop the process (SIGTTOU) instead of letting it end.
+        if (tcgetpgrp(STDIN_FILENO) == getpgrp())
+            tcsetattr(STDIN_FILENO, TCSANOW, &orig_termios);
     }
     if (stdin_flags_saved) {
-        fcntl(STDIN_FILENO, F_SETFL, orig_stdin_flags);
         stdin_flags_saved = 0;
+        fcntl(STDIN_FILENO, F_SETFL, orig_stdin_flags);
+    }
+}
+
+//atexit() handlers do not run when a signal ends the process: restore the
+//terminal, then let the signal do what it does by default
+static void platform_fatal_signal(int signum)
+{
+    platform_restore_terminal();
+    raise(signum);  // SA_RESETHAND has put the default action back
+}
+
+static void platform_catch_signals(void)
+{
+    static const int signals[] = { SIGINT, SIGQUIT, SIGHUP, SIGTERM, SIGABRT, SIGSEGV, SIGBUS, SIGFPE, SIGILL };
+    struct sigaction action = { .sa_handler = platform_fatal_signal, .sa_flags = SA_RESETHAND }, current;
+
+    sigemptyset(&action.sa_mask);
+    // Handlers that are already there, and ignored signals (nohup), are kept.
+    // Handlers that end the process with _exit() have to call platform_terminate().
+    for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
+        if (sigaction(signals[i], NULL, &current) == 0 && current.sa_handler == SIG_DFL)
+            sigaction(signals[i], &action, NULL);
     }
 }
 
 //any platform-specific setup that must be done before sim starts here
 void platform_init()
 {
+    platform_catch_signals();
+
     // Make STDIN non-blocking once so polling is a single read() with no
     // per-poll select()/tcsetattr() dance. Save the original flags so they can
     // be restored on exit (important when STDIN is a shared tty).
@@ -74,11 +103,11 @@ void platform_init()
         raw.c_lflag &= ~(ICANON);
         if (!SIM_ECHO_TERMINAL)
             raw.c_lflag &= ~(ECHO);
-        tcsetattr(STDIN_FILENO, TCSANOW, &raw);
         termios_saved = 1;
+        tcsetattr(STDIN_FILENO, TCSANOW, &raw);
     }
 
-    // Restore the terminal even on abnormal exit.
+    // Restore the terminal when exit() is called elsewhere, too.
     atexit(platform_restore_terminal);
 }
 
