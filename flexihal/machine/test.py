@@ -366,6 +366,22 @@ def refused_in_carousel(m):
 
 
 @test
+def keepout_stays_off(m):
+    """$X and M960 P0 right after a refused M6 or $TCRETURN: the keepout stays off"""
+    stuck_in_carousel(m)
+    for command in ('T5 M6', '$TCRETURN') * 3:
+        before = len(m.output)
+        m.sender.send(command + '\n')
+        m.wait(lambda s: 'error:253' in m.output[before:])
+        m.sender.send('$X\nM960 P0\n') # at once, as a button of a sender does
+        time.sleep(0.2)
+        keepout = [line for line in m.output if 'ATCi keepout' in line][-1]
+        assert 'disabled' in keepout, f'after {command}: {keepout}'
+    m.ok('G4 P0')
+    leave_carousel(m)
+
+
+@test
 def keepout_edge(m):
     """M6 and P200 work where the keepout stops a jog, and up to where it lets G-code go"""
     m.ready()
