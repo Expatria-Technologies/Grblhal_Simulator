@@ -331,6 +331,7 @@ def stuck_in_carousel(m):
     """The drawbar does not open to return T1, which stops the machine in the pocket. Then the air is back"""
     m.ready()
     m.change(1)
+    m.ok('G53 G0 Y0', 'G4 P0') # at the limit of the keepout zone, which covers all of Y
     m.page.send('air 0')
     m.change(5, 'fails')
     m.said('spindle is in the carousel')
@@ -362,6 +363,39 @@ def refused_in_carousel(m):
     assert m.state['tool'] == 1
     m.ok('$X', 'M960 P0')
     leave_carousel(m)
+
+
+@test
+def keepout_edge(m):
+    """M6 and P200 work where the keepout stops a jog, and up to where it lets G-code go"""
+    m.ready()
+    m.do('$J=G53 G90 X-30 F5000')
+    m.wait(lambda s: s['state'] == 'Idle' and abs(s['p'][0] + 60) < 0.6, 30)
+    for x in (None, -59.6):
+        if x:
+            m.ok(f'G53 G0 X{x}')
+        before = len(m.output)
+        m.ok('G65 P200', 'G4 P0')
+        assert not any('spindle is in the carousel' in line for line in m.output[before:]), f'P200 did not home the carousel at X{m.state["p"][0]}'
+        m.change(1 if x else 5)
+    m.no_crash()
+
+
+@test
+def inside_zone(m):
+    """M6 and carousel homing are refused inside the keepout zone, also in inches and with the limits swapped"""
+    m.do('$684=0')
+    m.do('$686=-60')
+    m.ready()
+    for unit, x in (('G21', '-58'), ('G20', '-2.2')):
+        m.ok('M960 P0', unit, f'G53 G0 X{x}', 'G4 P0', 'G65 P200')
+        m.said('spindle is in the carousel, which')
+        m.output.clear()
+        m.change(1, 'fails')
+        m.said('the spindle is in the carousel')
+        m.output.clear()
+        m.ok('$X', 'G21', 'M960 P0', 'G53 G0 X-300', 'G4 P0')
+    m.no_crash()
 
 
 @test
