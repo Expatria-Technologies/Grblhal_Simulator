@@ -10,6 +10,7 @@ on:
       - flexihal/machine/preview/**
       - flexihal/machine/web/lib/**
       - flexihal/machine/web/altmill.js
+      - flexihal/machine/web/billmill.js
   workflow_dispatch:
 
 permissions:
@@ -34,7 +35,7 @@ jobs:
       - run: |
           mkdir dist
           cp flexihal/machine/preview/* dist/
-          cp -r flexihal/machine/web/lib flexihal/machine/web/altmill.js dist/
+          cp -r flexihal/machine/web/lib flexihal/machine/web/altmill.js flexihal/machine/web/billmill.js dist/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist
