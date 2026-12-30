@@ -201,6 +201,42 @@ def fetch(m):
 
 
 @test
+def tool_present(m):
+    """The tool present sensor only follows a holder in the spindle, not the drawbar"""
+    m.ready()
+    seen, sensor = [], SENSOR['tool present']
+    done = threading.Event()
+
+    def watch():
+        last = None
+        while not done.is_set():
+            if m.state is not last:
+                last = m.state
+                seen.append((last['sensors'][sensor], last['tool'], last['drawbar'], last['p'][2]))
+            time.sleep(0.001)
+    thread = threading.Thread(target=watch)
+    thread.start()
+    try:
+        for tool in (1, 5, 0):
+            m.change(tool)
+    finally:
+        done.set()
+        thread.join()
+    bottom = min(z for *_, z in seen)
+    assert any(d == 1 and not on for on, _, d, _ in seen), 'never off with the drawbar open'
+    for on, tool, drawbar, z in seen:
+        assert on or not tool, f'off with T{tool} in the spindle'
+        assert not on or tool or z < bottom + 1.1, f'on with an empty spindle at Z{z}, drawbar {drawbar}'
+    m.no_crash()
+
+
+@test
+def altmill_tool_present(m):
+    """The same with the rack of the AltMill"""
+    tool_present(m)
+
+
+@test
 def altmill_fetch(m):
     """The same with the rack of the AltMill"""
     m.ready()

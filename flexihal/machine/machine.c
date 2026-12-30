@@ -464,10 +464,10 @@ static void update_spindle (void)
         m.tool_loose = false;
     }
 
-    // Tool present sensor: 0 only when the drawbar has gone past the clamping
-    // position. It cannot tell an open drawbar with and without a tool apart
+    // Tool present sensor: a switch in the spindle that the holder pushes, clamped
+    // or not. So it is also on when the spindle is down on a tool in its pocket
     sense(Sensor_DrawbarClosed, m.drawbar < 0.5f);
-    sense(Sensor_ToolPresent, m.drawbar > 0.05f || m.tool >= 0);
+    sense(Sensor_ToolPresent, m.tool >= 0 || (seated && in_pocket >= 0));
 
     // Things that must not happen
     int t = m.tool;

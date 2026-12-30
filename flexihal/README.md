@@ -71,7 +71,7 @@ CMake downloads the published FlexiSender. To test a change of it, use `--sender
 | Out 7, 6, 5 | Drawbar, air seal, taper air |
 | Out 0 | Air of the toolsetter |
 | In 7 | Drawbar button |
-| In 6 | Tool present: low when the drawbar closed without a tool |
+| In 6 | Tool present: high when a tool holder is all the way in the spindle, clamped or not |
 | In 5 | Drawbar closed |
 
 The machine only follows the step and direction pulses, the outputs and the spindle speed, and only
