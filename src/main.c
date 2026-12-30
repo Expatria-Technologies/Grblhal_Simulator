@@ -222,6 +222,7 @@ uint8_t sim_socket_in()
 
 static void exithandler (int signum)
 {
+    platform_terminate(); // _exit() skips the atexit() handlers
     eeprom_close();
 	// returning from the handler left the process running (and spinning a core) after SIGTERM/SIGINT
 	_exit(128 + signum);

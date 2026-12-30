@@ -134,6 +134,7 @@ static bool first_run (char *program, char *eeprom, char *sd, const char *setup,
 
 static void stop (int signum)
 {
+    platform_terminate(); // _exit() skips what gives the terminal back
     machine_save();
     eeprom_close();
     _exit(signum == SIGINT ? 0 : 128 + signum);
