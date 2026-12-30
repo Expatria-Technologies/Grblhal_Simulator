@@ -15,11 +15,18 @@ set(CMAKE_C_STANDARD 17)
 set(FLEXIHAL_ATC_DIR ${CMAKE_CURRENT_LIST_DIR}/flexihal_atc CACHE PATH
     "flexihal_atc plugin, e.g. a working copy to try a change")
 
-option(JERK_CONTROL "Build the core with jerk control (ENABLE_JERK_ACCELERATION), off by default as in the core" OFF)
-if(JERK_CONTROL)
-    # For all targets: the core is a library of its own
-    add_compile_definitions(ENABLE_JERK_ACCELERATION=1)
-endif()
+# Off by default in the core. For all targets: the core is a library of its own
+option(ENABLE_JERK_ACCELERATION "Jerk control" ON)
+option(ENABLE_PATH_BLENDING "G64 and G61.1" ON)
+option(ENABLE_ARC_RADIUS_LIMIT "Limit the speed of arcs from their radius" ON)
+foreach(feature ENABLE_JERK_ACCELERATION ENABLE_PATH_BLENDING ENABLE_ARC_RADIUS_LIMIT)
+    if(${feature})
+        add_compile_definitions(${feature}=1)
+    endif()
+endforeach()
+
+# As in ci/defaults.yml of our RP2040 driver, which builds the firmware of the Bill Mill
+add_compile_definitions(ACCELERATION_TICKS_PER_SECOND=1000 SEGMENT_BUFFER_SIZE=50 DEFAULT_PLANNER_BUFFER_BLOCKS=128)
 
 # Rotated coordinate systems (G10 L2 R), as in the firmware for the boards
 add_compile_definitions(ROTATION_ENABLE=1)
@@ -36,6 +43,7 @@ target_sources(grblHAL_sim PRIVATE
     ${FLEXIHAL_ATC_DIR}/flexihal_atc.c
     ${FLEXIHAL_ATC_DIR}/tooltable.c
     ${CMAKE_CURRENT_LIST_DIR}/sienci-atci-plugin/sienci-atci-plugin.c
+    ${CMAKE_CURRENT_LIST_DIR}/grblhal_g64/path_blending.c
 )
 target_compile_definitions(grblHAL_sim PRIVATE
     ATC_ENABLE=2
@@ -117,10 +125,22 @@ else()
     endif()
 endif()
 
+# Without jerk control $800 to $802 are refused, and with them the whole setup
+set(MACHINE_SETUP ${MACHINE_DIR}/setup.nc)
+set(BILLMILL_SETUP ${MACHINE_DIR}/billmill/setup.nc)
+if(NOT ENABLE_JERK_ACCELERATION)
+    foreach(setup MACHINE_SETUP BILLMILL_SETUP)
+        file(READ ${${setup}} lines)
+        string(REGEX REPLACE "[$]80[0-2]=[0-9]+\n" "" lines "${lines}")
+        set(${setup} ${CMAKE_BINARY_DIR}/${setup}.nc)
+        file(WRITE ${${setup}} "${lines}")
+    endforeach()
+endif()
+
 target_compile_definitions(grblHAL_sim PRIVATE
     MACHINE_SD_DIR="${MACHINE_SD}"
-    MACHINE_SETUP="${MACHINE_DIR}/setup.nc"
+    MACHINE_SETUP="${MACHINE_SETUP}"
     BILLMILL_SD_DIR="${BILLMILL_SD}"
-    BILLMILL_SETUP="${MACHINE_DIR}/billmill/setup.nc"
+    BILLMILL_SETUP="${BILLMILL_SETUP}"
     MACHINE_WEB_DIR="${MACHINE_DIR}/web"
     MACHINE_SENDER_DIR="${MACHINE_SENDER_DIR}")

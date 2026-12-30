@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plots position, velocity, acceleration and jerk of an axis, from the step pulses of the simulator.
 
-    plot.py --sim build-jerk/grblHAL_sim --set 120=500 --set 800=5000 "G1 X50 F6000"
+    plot.py --sim build-flexihal/grblHAL_sim --set 120=500 --set 800=5000 "G1 X50 F6000"
     plot.py --log steps.log --steps-per-mm 200
 
 See "Plotting the motion" in ../README.md. Needs numpy and matplotlib.

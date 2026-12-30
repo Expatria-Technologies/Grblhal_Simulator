@@ -11,3 +11,6 @@
 [submodule "flexihal/sienci-atci-plugin"]
 	path = flexihal/sienci-atci-plugin
 	url = https://github.com/Expatria-Technologies/sienci-atci-plugin
+[submodule "flexihal/grblhal_g64"]
+	path = flexihal/grblhal_g64
+	url = https://github.com/Expatria-Technologies/grblhal_g64
