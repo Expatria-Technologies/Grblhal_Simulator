@@ -125,7 +125,7 @@ typedef struct {
 #define AUX_OUT_AIR_SEAL   6
 #define AUX_OUT_DRAWBAR    7
 #define AUX_IN_DRAWBAR     5 // high: closed
-#define AUX_IN_TOOL        6 // low: the drawbar went past the clamping position because there is no tool
+#define AUX_IN_TOOL        6 // high: a tool holder is all the way in the spindle, clamped or not
 #define AUX_IN_BUTTON      7 // low: pressed
 
 extern bool machine_enabled;

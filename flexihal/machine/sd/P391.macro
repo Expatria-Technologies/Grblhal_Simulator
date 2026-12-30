@@ -7,9 +7,7 @@
 ; Geometry parameters are set by P200.macro.
 ; Position 1 - 2 - 3 [open drawbar] - 4
 ;
-; The drawbar stays open while the spindle is empty. Closed without a tool it
-; goes past the clamping position, the tool present sensor reads "no tool", and
-; $DRBC then stops the machine when that sensor is enabled (bit 1 of $961).
+; The drawbar stays open while the spindle is empty, ready for the next tool.
 
 ; Not homed, the rack is not where the controller thinks it is
 o391 if [#<_homed_state> EQ 0]
