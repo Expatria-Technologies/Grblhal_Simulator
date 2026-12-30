@@ -433,6 +433,22 @@ def drawbar_sensor_stuck(m):
     m.said('drawbar sensor still reads open')
 
 
+@test
+def motion_control(m):
+    """Jerk control, G64 and the speed limit of arcs are on"""
+    m.ready()
+    m.ok('$800', '$801', '$802', 'G64 P0.05', '$G', 'G61')
+    for text in ('$800=8000', '$801=8000', '$802=5000', ' G64 '):
+        m.said(text)
+    # At R2 the limit is 40 mm/s, without it 63 mm/s is reached
+    m.ok('G53 G0 X-400 Y-160', 'G4 P0', 'G91', 'F6000')
+    start = time.time()
+    m.ok(*['G2 X0 Y0 I2 J0'] * 40, 'G4 P0', 'G90')
+    seconds = (time.time() - start) * SPEED
+    assert seconds > 40 * 2 * 3.1416 * 2 / 40, f'40 circles took only {seconds:.1f} s'
+    m.no_crash()
+
+
 # ── Run ──────────────────────────────────────────────────────────────────────
 START = [1, 2, 3, 4, 5, 6, 7, 8, 0, 9, 0, 14]
 

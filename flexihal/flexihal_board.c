@@ -29,6 +29,9 @@
 extern void tooltable_init (void);
 extern void atc_init (void);
 extern void atci_init (void);
+#if ENABLE_PATH_BLENDING
+extern void path_blending_init (void);
+#endif
 extern void machine_keep_running (void);
 extern char machine_state_file[];
 extern bool __real_fs_posix_mount (const char *path, const char *dir);
@@ -208,6 +211,9 @@ bool __wrap_fs_posix_mount (const char *path, const char *dir)
     tooltable_init();
     atc_init();
     atci_init();
+#if ENABLE_PATH_BLENDING
+    path_blending_init();
+#endif
 
     // Also while a new machine is set up: $N0 is only stored when P200 can run
     if(machine_model->carousel)

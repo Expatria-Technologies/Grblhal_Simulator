@@ -1,7 +1,8 @@
 # FlexiHAL with the ATC plugin
 
 Builds the simulator with [our core](https://github.com/Expatria-Technologies/core/tree/expatria-dev),
-[flexihal_atc](https://github.com/Expatria-Technologies/flexihal_atc)
+[flexihal_atc](https://github.com/Expatria-Technologies/flexihal_atc),
+[path blending](https://github.com/Expatria-Technologies/grblhal_g64)
 and the ATCi keepout plugin, to test senders against the code that runs on our boards. Linux only (WSL works too).
 
 ```
@@ -117,6 +118,22 @@ one pocket (0.5 s) are from a video of the machine. Estimated are the travels, w
 the diameter of the wheel and the length of its slide. Change them in `machine_models` in
 `machine/machine.c`, `machine/carousel.c` and `machine/billmill/setup.nc`.
 
+### Jerk control, G64 and the arc limit
+
+Both machines are built with all three, which are off by default in the core:
+
+| | |
+| --- | --- |
+| Jerk control | Always on for G-code moves. `$800` to `$802` are the jerk of X, Y and Z in mm/s³, set to 10 times the acceleration, an estimate. They do not follow a change of `$120` to `$122` |
+| `G64 P0.05` | Rounds corners, up to 0.05 mm from the programmed path, until `G61`. The machine starts in `G61`, exact path, so a program has to ask for it. See the [plugin](https://github.com/Expatria-Technologies/grblhal_g64) |
+| Arc limit | Always on, has no setting. The speed of `G2` and `G3` stays below √(acceleration × radius), e.g. 40 mm/s for a radius of 2 mm at 800 mm/s² |
+
+A machine folder made before this has a jerk of 100 mm/s³, which is very slow. Send `$800=8000`, `$801=8000`, `$802=5000`
+and `G4 P0` once, or start with `--reset`.
+
+To compare with a build without one of them, add `-DENABLE_JERK_ACCELERATION=OFF`, `-DENABLE_PATH_BLENDING=OFF` or
+`-DENABLE_ARC_RADIUS_LIMIT=OFF` to the first cmake command, with another folder after `-B`.
+
 ### Automatic tests
 
 ```
@@ -167,20 +184,21 @@ There is no machine here:
 
 [motion/plot.py](motion/plot.py) plots position, velocity, acceleration and jerk of an axis over time. It runs
 G-code on the simulator and works them out from the step pulses, so it shows what the motors get. Use it to test
-the jerk control of the core, which is only in a build with `-DJERK_CONTROL=ON`:
+the jerk control of the core, here next to a build without it:
 
 ```
-cmake -S flexihal -B build-jerk -DJERK_CONTROL=ON
-cmake --build build-jerk --target grblHAL_sim -j4
+cmake -S flexihal -B build-no-jerk -DENABLE_JERK_ACCELERATION=OFF
+cmake --build build-no-jerk --target grblHAL_sim -j4
 pip install numpy matplotlib
 
-python3 flexihal/motion/plot.py --sim build-jerk/grblHAL_sim --compare build-flexihal/grblHAL_sim \
+python3 flexihal/motion/plot.py --sim build-flexihal/grblHAL_sim --compare build-no-jerk/grblHAL_sim \
     --set 110=10000 --set 120=500 --set 800=5000 "G1 X50 F6000"
 ```
 
 - The G-code can also be a file. `--overlay` draws all four in one chart, each at its own scale, `--from` and `--to` show a part of it.
-- `$800` to `$802` are the jerk of X, Y and Z in mm/s³. They do not follow a change of `$120` to `$122`. The core does not
+- `$800` to `$802` are the jerk of X, Y and Z in mm/s³. The core does not
   use jerk control for jogs, homing and spindle synchronized moves.
+- `plot.py` starts the controller without an SD card and so without the plugins: `G64` is refused there.
 - To plot a job of the virtual machine, start it with `--steps steps.log` and use
   `plot.py --log steps.log --steps-per-mm 200` (`$100` of that machine).
 - The core changes the speed every 1 ms. Velocity and acceleration are differences over 10 ms, as the rounding to
