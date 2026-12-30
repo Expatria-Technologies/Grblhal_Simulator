@@ -85,6 +85,8 @@ that already exists keeps its old macros, start it once with `--reset` to get th
 
 ![The Bill Mill during a tool change](machine/billmill/screenshot.png)
 
+[See its tool changes](https://expatria-technologies.github.io/Grblhal_Simulator/billmill.html) in a browser, recorded, without building anything.
+
 It runs all macros in `controller_macros` of the plugin as they are, `P200`, `p201`, `P390` and `P391` too. To test your
 own, copy them to `billmill/sd` or upload them with the sender.
 
@@ -212,7 +214,7 @@ The virtual machine is in [machine](machine):
 - `web.c`: HTTP and WebSocket server, for the page and for the sender
 - `main.c`: the options. A new machine is set up by running `setup.nc` once
 - `web`: the 3D page. `billmill.js` draws the Bill Mill after a photo and the main dimensions of [Bill the Bootstrap Mill](https://github.com/Expatria-Technologies/bootstrap-bill-mill) by Expatria Technologies (CERN-OHL-S-2.0), it is not their CAD. `altmill.js` draws the body of the machine after the [AltMill](https://sienci.com) by Sienci Labs, whose CAD is published under CC BY-SA. It is drawn from pictures, is not their CAD and does not have its size: the travels are those of `machine.h`
-- `preview`: a recorded run in the same 3D view, without the simulator. `.github/workflows/preview.yml` publishes it on GitHub Pages
+- `preview`: a recorded run in the same 3D view, without the simulator. `.github/workflows/preview.yml` publishes it on GitHub Pages as `index.html`, with the tool changes of the Bill Mill on `billmill.html`. `python3 flexihal/machine/preview/record.py` records those again, after a change of the macros or the motion
 
 `motion` has the log of the step pulses (`steplog.c`, `--steps`) and `plot.py`, which plots it.
 

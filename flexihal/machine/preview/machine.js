@@ -4,7 +4,8 @@ import {
   Scene, PerspectiveCamera, WebGLRenderer, Color, Group, SphereGeometry, ConeGeometry, ExtrudeGeometry, Shape, Path, HemisphereLight, DirectionalLight, BufferGeometry, BufferAttribute,
   LineSegments, LineBasicMaterial, Sprite, SpriteMaterial, CanvasTexture, Vector3, PCFShadowMap, SRGBColorSpace, OrbitControls
 } from './lib/three.min.js';
-import { mat, lamp, mesh, box, rod, buildBody } from './altmill.js';
+import { mat, lamp, mesh, box, rod, buildBody as buildAltMill } from './altmill.js';
+import { buildBody as buildBillMill } from './billmill.js';
 
 const $ = id => document.getElementById(id);
 const KIND = { ENDMILL: 0, BALL: 1, VBIT: 2, DRILL: 3, FACEMILL: 4, PROBE: 5 };
@@ -102,10 +103,7 @@ function buildTool(t) {
   return g;
 }
 
-function build() {
-  buildBody(M, scene, parts);
-
-  // Rack
+function buildRack() {
   const rack = M.rack, h = M.nose + rack.z;
   const first = rack.y, last = rack.y + rack.pitch * (rack.pockets - 1), middle = (first + last) / 2;
   scene.add(box(12, h + 6, Math.abs(last - first) + 50, mat.frame, rack.x - 32, (h + 6) / 2, -middle));
@@ -117,6 +115,12 @@ function build() {
     n.position.copy(V(rack.x - 32, y, h + 18));
     scene.add(n);
   }
+}
+
+function build() {
+  (M.id === 'billmill' ? buildBillMill : buildAltMill)(M, scene, parts);
+  parts.table ??= scene; // what is on the table moves with it
+  if (!M.rack.carousel) buildRack();
 
   // Toolsetter
   const s = M.setter;
@@ -137,7 +141,7 @@ function build() {
   top.rotation.x = -Math.PI / 2;
   fixture.add(top, rod(f.round / 2, f.featureH, mat.fixture, f.roundX, f.h + f.featureH / 2, -f.bossY),
     box(f.square, f.featureH, f.square, mat.fixture, f.squareX, f.h + f.featureH / 2, -f.bossY));
-  scene.add(fixture);
+  parts.table.add(fixture);
 
   for (const t of M.tools) parts.tools.set(t.id, buildTool(t));
 
@@ -148,7 +152,7 @@ function build() {
   g.setDrawRange(0, 0);
   const line = new LineSegments(g, new LineBasicMaterial({ color: 0x0b6b8a }));
   line.frustumCulled = false;
-  scene.add(line);
+  parts.table.add(line);
 }
 
 // ── Cameras ──────────────────────────────────────────────────────────────────
@@ -156,14 +160,14 @@ let follow = false;
 function setCamera(name) {
   const [tx, ty] = M.travel, narrow = Math.max(1, 1.35 / camera.aspect);
   const views = {
-    machine: [V(-tx / 2 + 640, -ty / 2 - 1920, 800), V(-tx / 2, -ty / 2, -70)],
-    rack: [V(M.rack.x + 330, -ty - 420, 380), V(M.rack.x + 40, -ty / 2 - 10, 110)],
-    work: [V(-230, -640, 330), V(-290, -200, 30)],
+    machine: M.movingTable ? [V(-1010, -2230, 900), V(-300, 0, 50)] : [V(-tx / 2 + 640, -ty / 2 - 1920, 800), V(-tx / 2, -ty / 2, -70)],
+    rack: M.rack.carousel ? [V(-470, -640, 330), V(5, 60, 65)] : [V(M.rack.x + 330, -ty - 420, 380), V(M.rack.x + 40, -ty / 2 - 10, 110)],
+    work: M.movingTable ? [V(-340, -760, 380), V(-400, 0, 60)] : [V(-230, -640, 330), V(-290, -200, 30)],
     top: [V(-tx / 2, -ty / 2 + 59, 1950), V(-tx / 2, -ty / 2 + 60, 0)]
   };
   follow = name === 'follow';
   if (follow) {
-    const target = V(shown.p[0], shown.p[1], M.nose + shown.p[2] - 40);
+    const target = V(shown.p[0], M.movingTable ? 0 : shown.p[1], M.nose + shown.p[2] - 40);
     controls.target.copy(target);
     camera.position.copy(target).add(V(130, -330, 150));
   } else {
@@ -171,9 +175,22 @@ function setCamera(name) {
     controls.target.copy(to);
     camera.position.copy(to).add(from.sub(to).multiplyScalar(narrow));
   }
-  for (const b of $('cameras').children) b.classList.toggle('on', b.dataset.camera === name);
+  for (const b of $('cameras').children) if (b.dataset.camera) b.classList.toggle('on', b.dataset.camera === name);
 }
-$('cameras').addEventListener('click', e => { if (M && shown.p && e.target.dataset.camera) setCamera(e.target.dataset.camera); });
+$('cameras').addEventListener('click', e => { if (M && shown.p && e.target.dataset.camera) choose(e.target.dataset.camera); });
+
+// "Auto" shows what the chapter is about, until the view is turned by hand
+let auto = false;
+function choose(name) {
+  auto = name === 'auto';
+  setCamera(auto ? R.chapters[Math.max(0, chapterShown)][2] : name);
+  for (const b of $('cameras').children) if (b.dataset.camera) b.classList.toggle('on', b.dataset.camera === name);
+}
+controls.addEventListener('start', () => {
+  if (!auto) return;
+  auto = false;
+  document.querySelector('[data-camera=auto]').classList.remove('on');
+});
 
 function resize() {
   const { clientWidth: w, clientHeight: h } = $('view');
@@ -218,11 +235,10 @@ function draw(now) {
   shown.drawbar = state.drawbar;
   const [x, y, z] = shown.p, nose = M.nose + z;
 
-  parts.gantry.position.z = -y;
-  parts.carriage.position.x = x;
+  parts.move(x, y, z);
+  if (M.rack.carousel) parts.turn(state.slide, state.angle);
   parts.head.position.y = nose;
-  parts.piston.position.y = 240 - 8 * shown.drawbar;
-  parts.chains(x, y);
+  parts.piston.position.y = parts.pistonHeight - 8 * shown.drawbar;
   light(parts.drawbarLamp, state.drawbar > 0.5);
   // Slower than in reality, a real speed would look like it stands still
   parts.rotor.rotation.y -= dt * Math.sign(state.rpm) * Math.min(25, Math.abs(state.rpm) / 60);
@@ -235,7 +251,10 @@ function draw(now) {
       model.position.set(0, state.loose ? -3 * shown.drawbar : 0, 0);
       tip = t.l;
     } else if (at === IN_DRAWER) model.removeFromParent();
-    else {
+    else if (parts.pockets) {
+      if (model.parent !== parts.pockets[at - 1]) parts.pockets[at - 1].add(model);
+      model.position.set(0, 0, 0);
+    } else {
       if (model.parent !== scene) scene.add(model);
       model.position.copy(V(M.rack.x, M.rack.y + M.rack.pitch * (at - 1), M.nose + M.rack.z));
     }
@@ -246,7 +265,7 @@ function draw(now) {
     }
   });
 
-  const s = M.setter, over = Math.hypot(x - s.x, y - s.y) < s.radius + 12;
+  const s = M.setter, over = Math.hypot(x - s.x, M.movingTable ? 0 : y - s.y) < s.radius + 12;
   parts.plunger.position.y = s.height - 7 - (over ? Math.max(0, Math.min(6, s.height - nose + tip)) : 0);
   light(parts.setterLamp, state.sensors[S.SETTER]);
 
@@ -261,7 +280,7 @@ function draw(now) {
 
   addToTrail(...tipOf(state));
   if (follow) {
-    const move = V(x - old[0], y - old[1], z - old[2]);
+    const move = V(x - old[0], M.movingTable ? 0 : y - old[1], z - old[2]);
     controls.target.add(move);
     camera.position.add(move);
   }
@@ -270,7 +289,7 @@ function draw(now) {
   showStatus();
 }
 // ── Recording ────────────────────────────────────────────────────────────────
-// A frame is [ms, x, y, z, drawbar, rpm, index in states]
+// A frame is [ms, x, y, z, drawbar, rpm, index in states], with a carousel also its slide and angle
 function sample(ms) {
   const f = R.frames;
   let lo = 0, hi = f.length - 1;
@@ -281,12 +300,12 @@ function sample(ms) {
   const a = f[lo], b = f[Math.min(lo + 1, f.length - 1)];
   const k = b[0] > a[0] ? Math.max(0, Math.min(1, (ms - a[0]) / (b[0] - a[0]))) : 0;
   const mix = i => a[i] + (b[i] - a[i]) * k;
-  return { ...R.states[a[6]], p: [mix(1), mix(2), mix(3)], drawbar: mix(4), rpm: Math.round(mix(5)), fixture: R.fixture };
+  return { ...R.states[a[6]], p: [mix(1), mix(2), mix(3)], drawbar: mix(4), rpm: Math.round(mix(5)), slide: mix(7), angle: mix(8), fixture: R.fixture };
 }
 
 function tipOf(s) {
   const t = M.tools.find((_, i) => s.at[i] === IN_SPINDLE), height = M.nose + s.p[2] - (t ? t.l : 0);
-  const probing = t && t.kind === KIND.PROBE && s.p[0] > M.rack.x + 100 && height < M.fixture.h + 30;
+  const probing = t && t.kind === KIND.PROBE && (M.rack.carousel ? s.p[0] < M.rack.x - 200 : s.p[0] > M.rack.x + 100) && height < M.fixture.h + 30;
   return [V(s.p[0], s.p[1], height), s.rpm || probing];
 }
 
@@ -322,6 +341,13 @@ function buildControls() {
     li.textContent = name;
     return li;
   }));
+  // Hidden at first, it is in front of the wheel
+  if (M.rack.carousel) parts.cover.visible = false;
+  if (M.rack.carousel) $('cover').onclick = () => {
+    parts.cover.visible = !parts.cover.visible;
+    $('cover').classList.toggle('on', parts.cover.visible);
+    $('cover').setAttribute('aria-pressed', parts.cover.visible);
+  };
   $('time').max = R.end;
   $('time').oninput = e => seek(+e.target.value);
   $('play').onclick = () => setPlaying(!playing);
@@ -337,27 +363,35 @@ function showStatus() {
   setText($('drawbar'), state.drawbar > 0.9 ? 'Open' : state.drawbar > 0.1 ? 'Moving' : 'Closed');
   setText($('rpm'), state.rpm ? state.rpm + ' rpm' : 'Stopped');
   [...$('sensors').children].forEach((li, i) => li.classList.toggle('on', !!state.sensors[i]));
+  if (M.rack.carousel) {
+    const n = M.rack.pockets, pocket = ((Math.round(state.angle / 360 * n) % n) + n) % n + 1;
+    setText($('carousel'), state.slide > 0.999 ? 'In front' : state.slide < 0.001 ? 'Back' : 'Sliding');
+    setText($('pocket'), String(pocket));
+  }
   $('time').value = time;
   setText($('clock'), `${clock(time)} / ${clock(R.end)}`);
-  const event = R.events.filter(([ms]) => ms <= time && time < ms + 4000 * speed).pop();
-  setText($('event'), event ? event[1] : '');
   const chapter = R.chapters.filter(([ms]) => ms <= time).length - 1;
+  // Not a step of the chapter before
+  const event = R.events.filter(([ms]) => ms <= time && ms >= R.chapters[chapter][0] && time < ms + 4000 * speed).pop();
+  const command = R.chapters[chapter][3];
+  setText($('event'), event ? (command ? command + ': ' : '') + event[1] : '');
   if (chapter !== chapterShown) {
     chapterShown = chapter;
     [...$('chapters').children].forEach((b, i) => b.classList.toggle('on', i === chapter));
     const b = $('chapters').children[chapter];
+    if (auto) choose('auto');
     if (b) $('chapters').scrollTo({ left: b.offsetLeft - 16, behavior: 'smooth' });
   }
 }
 
-fetch('recording.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(recording => {
+fetch(document.body.dataset.recording).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(recording => {
   R = recording;
   M = R.machine;
   build();
   buildControls();
   state = sample(0);
   shown.p = state.p;
-  setCamera('machine');
+  document.querySelector('[data-camera=auto]') ? choose('auto') : setCamera('machine');
   setPlaying(!matchMedia('(prefers-reduced-motion: reduce)').matches);
   $('loading').hidden = true;
   requestAnimationFrame(draw);
