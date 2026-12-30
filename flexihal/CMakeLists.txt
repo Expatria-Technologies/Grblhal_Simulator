@@ -15,6 +15,12 @@ set(CMAKE_C_STANDARD 17)
 set(FLEXIHAL_ATC_DIR ${CMAKE_CURRENT_LIST_DIR}/flexihal_atc CACHE PATH
     "flexihal_atc plugin, e.g. a working copy to try a change")
 
+option(JERK_CONTROL "Build the core with jerk control (ENABLE_JERK_ACCELERATION), off by default as in the core" OFF)
+if(JERK_CONTROL)
+    # For all targets: the core is a library of its own
+    add_compile_definitions(ENABLE_JERK_ACCELERATION=1)
+endif()
+
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/.. simulator)
 
 target_sources(grblHAL_sim PRIVATE
@@ -23,6 +29,7 @@ target_sources(grblHAL_sim PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/machine/main.c
     ${CMAKE_CURRENT_LIST_DIR}/machine/machine.c
     ${CMAKE_CURRENT_LIST_DIR}/machine/web.c
+    ${CMAKE_CURRENT_LIST_DIR}/motion/steplog.c
     ${FLEXIHAL_ATC_DIR}/flexihal_atc.c
     ${FLEXIHAL_ATC_DIR}/tooltable.c
     ${CMAKE_CURRENT_LIST_DIR}/sienci-atci-plugin/sienci-atci-plugin.c
@@ -37,6 +44,8 @@ target_compile_definitions(grblHAL_sim PRIVATE
 # main.c mounts the -d directory, flexihal_board.c adds the plugins there
 # machine/main.c handles the options of the virtual machine. strtok and vfs_*: see flexihal_board.c
 target_link_options(grblHAL_sim PRIVATE -Wl,--wrap=fs_posix_mount -Wl,--wrap=main -Wl,--wrap=strtok -Wl,--wrap=vfs_open -Wl,--wrap=vfs_stat -Wl,--wrap=vfs_locate_file -Wl,--wrap=vfs_read -Wl,--wrap=vfs_write)
+# motion/steplog.c
+target_link_options(grblHAL_sim PRIVATE -Wl,--wrap=mcu_gpio_set)
 # A driver.h that adds YMODEM to the SD card plugin
 target_include_directories(grblHAL_sim BEFORE PRIVATE ${CMAKE_CURRENT_LIST_DIR}/machine/include)
 set_target_properties(grblHAL_sim PROPERTIES

@@ -20,6 +20,7 @@
 
 #include "machine.h"
 #include "web.h"
+#include "../motion/steplog.h"
 #include "eeprom.h"
 #include "simulator.h"
 
@@ -52,6 +53,7 @@ static void usage (void)
       "    --reset            : start with a new machine: deletes the settings and restores the SD card.\n"
       "    --sender <folder>  : folder with flexisender.html, to test a working copy of FlexiSender.\n"
       "    --public           : accept connections from other computers.\n"
+      "    --steps <file>     : write every step pulse to a file, for motion/plot.py. Also without --web.\n"
       "  The options of the simulator that make sense with --web are -t and -s.\n\n");
 }
 
@@ -103,6 +105,7 @@ static bool first_run (char *program, char *eeprom, char *sd, const char *setup,
     pid_t pid = fork();
 
     if(pid == 0) {
+        steplog_close(); // it has the time of the machine itself
         char *args[] = { program, "-n", "-t", "0", "-b", "/dev/null", "-e", eeprom, "-d", sd, NULL };
         if(!freopen(setup, "r", stdin) || !freopen(log, "w", stdout))
             _exit(1);
@@ -165,7 +168,12 @@ int __wrap_main (int argc, char *argv[])
             data = argv[++i];
         else if(!strcmp(argv[i], "--sender") && more)
             web.sender = argv[++i];
-        else if(!strcmp(argv[i], "--reset"))
+        else if(!strcmp(argv[i], "--steps") && more) {
+            if(!steplog_open(argv[++i])) {
+                fprintf(stderr, "%s: %s\n", argv[i], strerror(errno));
+                return EXIT_FAILURE;
+            }
+        } else if(!strcmp(argv[i], "--reset"))
             reset = true;
         else if(!strcmp(argv[i], "--public"))
             web.public_ = true;

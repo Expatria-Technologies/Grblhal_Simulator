@@ -45,6 +45,7 @@ Any other sender can connect to `ws://localhost:8080`.
 | `--data <folder>` | Where the settings, the SD card and the places of the tools are kept. `machine` by default, or `billmill` for that machine |
 | `--reset` | Start again with a new machine |
 | `--sender <folder>` | Use the `flexisender.html` in this folder |
+| `--steps <file>` | Write every step pulse to this file, to [plot the motion](#plotting-the-motion) |
 | `--public` | Accept connections from other computers. Without it only this computer can connect |
 
 CMake downloads the published FlexiSender. To test a change of it, use `--sender`, or
@@ -160,6 +161,29 @@ There is no machine here:
 - There are no limit switches. To home, use `$22=33` and `$44=0`, `$45=0`, `$46=0`: `$H` then only sets the position.
 - There is no WebSocket or FTP.
 
+## Plotting the motion
+
+[motion/plot.py](motion/plot.py) plots position, velocity, acceleration and jerk of an axis over time. It runs
+G-code on the simulator and works them out from the step pulses, so it shows what the motors get. Use it to test
+the jerk control of the core, which is only in a build with `-DJERK_CONTROL=ON`:
+
+```
+cmake -S flexihal -B build-jerk -DJERK_CONTROL=ON
+cmake --build build-jerk --target grblHAL_sim -j4
+pip install numpy matplotlib
+
+python3 flexihal/motion/plot.py --sim build-jerk/grblHAL_sim --compare build-flexihal/grblHAL_sim \
+    --set 110=10000 --set 120=500 --set 800=5000 "G1 X50 F6000"
+```
+
+- The G-code can also be a file. `--overlay` draws all four in one chart, each at its own scale, `--from` and `--to` show a part of it.
+- `$800` to `$802` are the jerk of X, Y and Z in mm/s³. They do not follow a change of `$120` to `$122`. The core does not
+  use jerk control for jogs, homing and spindle synchronized moves.
+- To plot a job of the virtual machine, start it with `--steps steps.log` and use
+  `plot.py --log steps.log --steps-per-mm 200` (`$100` of that machine).
+- The core changes the speed every 10 ms. Velocity and acceleration are differences over that time and jerk is an
+  average over 30 ms, so a short peak of the jerk is higher in reality than in the plot.
+
 ## How it works
 
 `flexihal_board.c` adds the aux ports and starts the plugins in the order of a real board, with the
@@ -175,6 +199,8 @@ The virtual machine is in [machine](machine):
 - `main.c`: the options. A new machine is set up by running `setup.nc` once
 - `web`: the 3D page. `billmill.js` draws the Bill Mill after a photo and the main dimensions of [Bill the Bootstrap Mill](https://github.com/Expatria-Technologies/bootstrap-bill-mill) by Expatria Technologies (CERN-OHL-S-2.0), it is not their CAD. `altmill.js` draws the body of the machine after the [AltMill](https://sienci.com) by Sienci Labs, whose CAD is published under CC BY-SA. It is drawn from pictures, is not their CAD and does not have its size: the travels are those of `machine.h`
 - `preview`: a recorded run in the same 3D view, without the simulator. `.github/workflows/preview.yml` publishes it on GitHub Pages
+
+`motion` has the log of the step pulses (`steplog.c`, `--steps`) and `plot.py`, which plots it.
 
 Four things of the core and the simulator got in the way. They are worked around from outside with
 the linker's `--wrap` and by wrapping HAL functions, see the comments in the code:
