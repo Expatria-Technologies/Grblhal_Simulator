@@ -11,8 +11,10 @@
 #include <string.h>
 #include <strings.h>
 #include <dirent.h>
+#include <stdatomic.h>
 
 #include "driver.h"
+#include "platform.h"
 
 #include "grbl/hal.h"
 #include "grbl/ioports.h"
@@ -136,6 +138,52 @@ static void add_aux_ports (void)
     ioports_add_digital(&digital);
 }
 
+// The stepper interrupt runs on a thread of its own. On a real board it can not
+// be halfway while the core stops the steppers and clears the segment buffer in
+// st_reset(), here it could: it then saw an empty buffer and reported the end of
+// a motion that had not started, so homing failed with ALARM:8 or hung. Stopping
+// waits for the interrupt, and keeps it off until the next start.
+static atomic_bool steppers_on = false, in_stepper_isr = false;
+static _Thread_local bool is_stepper_isr = false;
+static void (*stepper_isr)(void), (*stepper_wake_up)(void), (*stepper_go_idle)(bool clear_signals);
+
+static void on_stepper_isr (void)
+{
+    is_stepper_isr = true;
+    atomic_store(&in_stepper_isr, true);
+    if(atomic_load(&steppers_on))
+        stepper_isr();
+    atomic_store(&in_stepper_isr, false);
+    is_stepper_isr = false;
+}
+
+static void on_stepper_wake_up (void)
+{
+    atomic_store(&steppers_on, true);
+    stepper_wake_up();
+}
+
+static void on_stepper_go_idle (bool clear_signals)
+{
+    // The interrupt itself stops the steppers at the end of a motion
+    if(!is_stepper_isr) {
+        atomic_store(&steppers_on, false);
+        while(atomic_load(&in_stepper_isr))
+            sim_yield();
+    }
+    stepper_go_idle(clear_signals);
+}
+
+static void guard_stepper_isr (void)
+{
+    stepper_isr = hal.stepper.interrupt_callback;
+    hal.stepper.interrupt_callback = on_stepper_isr;
+    stepper_wake_up = hal.stepper.wake_up;
+    hal.stepper.wake_up = on_stepper_wake_up;
+    stepper_go_idle = hal.stepper.go_idle;
+    hal.stepper.go_idle = on_stepper_go_idle;
+}
+
 // The SD card is mounted once the plugins are up and the settings are loaded,
 // like sdcard_early_mount() does: tc.macro is attached last.
 static bool on_driver_setup (settings_t *settings)
@@ -154,6 +202,7 @@ bool __wrap_fs_posix_mount (const char *path, const char *dir)
     mount_path = path;
     mount_dir = dir;
 
+    guard_stepper_isr();
     add_aux_ports();
 
     tooltable_init();

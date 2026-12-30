@@ -1,9 +1,11 @@
 # FlexiHAL with the ATC plugin
 
-Builds the simulator with [flexihal_atc](https://github.com/Expatria-Technologies/flexihal_atc)
-and the ATCi keepout plugin, to test senders against the real plugin code. Linux only (WSL works too).
+Builds the simulator with [our core](https://github.com/Expatria-Technologies/core/tree/expatria-dev),
+[flexihal_atc](https://github.com/Expatria-Technologies/flexihal_atc)
+and the ATCi keepout plugin, to test senders against the code that runs on our boards. Linux only (WSL works too).
 
 ```
+git submodule sync
 git submodule update --init --recursive
 cmake -S flexihal -B build-flexihal
 cmake --build build-flexihal --target grblHAL_sim -j4
@@ -181,14 +183,26 @@ python3 flexihal/motion/plot.py --sim build-jerk/grblHAL_sim --compare build-fle
   use jerk control for jogs, homing and spindle synchronized moves.
 - To plot a job of the virtual machine, start it with `--steps steps.log` and use
   `plot.py --log steps.log --steps-per-mm 200` (`$100` of that machine).
-- The core changes the speed every 10 ms. Velocity and acceleration are differences over that time and jerk is an
-  average over 30 ms, so a short peak of the jerk is higher in reality than in the plot.
+- The core changes the speed every 1 ms. Velocity and acceleration are differences over 10 ms, as the rounding to
+  whole steps hides shorter ones, and jerk is an average over 30 ms. So a short peak is higher in reality than in the plot.
 
 ## How it works
 
 `flexihal_board.c` adds the aux ports and starts the plugins in the order of a real board, with the
-SD card mounted last. The files of the simulator are not changed, so upstream can be merged.
-The commits of the plugins are pinned as submodules, update them together with `src/grbl`.
+SD card mounted last. The files of the simulator itself are not changed, so
+[upstream](https://github.com/grblHAL/Simulator) can be merged.
+
+The core in `src/grbl` is not the one of upstream but branch `expatria-dev` of
+[Expatria-Technologies/core](https://github.com/Expatria-Technologies/core). Core updates come from there:
+when a merge of upstream changes `src/grbl` or its URL in `.gitmodules`, keep ours. To take in a newer core:
+
+```
+git submodule update --remote src/grbl
+```
+
+The commits of the core and the plugins are pinned as submodules, update them together. This build has rotated
+coordinate systems (`G10 L2 P1 R30`) turned on, as the board firmware has. They change how the work offsets are
+stored, so start a machine folder made before that once with `--reset`.
 
 The virtual machine is in [machine](machine):
 
@@ -202,11 +216,13 @@ The virtual machine is in [machine](machine):
 
 `motion` has the log of the step pulses (`steplog.c`, `--steps`) and `plot.py`, which plots it.
 
-Four things of the core and the simulator got in the way. They are worked around from outside with
+Five things of the core and the simulator got in the way. They are worked around from outside with
 the linker's `--wrap` and by wrapping HAL functions, see the comments in the code:
 
 - `$N0=G65P200` was refused with a random error, as `strtok()` is used for the startup line and, while that
   runs, for the path of the macro.
 - YMODEM uploads were refused, as `fs_posix.c` returns the number of items and not of bytes.
+- The stepper interrupt could be halfway while the core stopped the steppers, which can not happen on a board. Homing
+  then failed at times with alarm 8.
 - Hard limits could trip during homing, and reported the wrong alarm.
 - `G65 P201` did not find `p201.macro`, as names on a FAT card are not case sensitive and those of Linux are.

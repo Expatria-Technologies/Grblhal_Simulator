@@ -12,7 +12,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-SEGMENT = 0.01          # s, 1 / ACCELERATION_TICKS_PER_SECOND of the core: the speed is constant for this time
+SEGMENT = 0.01          # s, differences are taken over this time. Longer than a segment of the core (1 ms), whose steps are too few
 JERK_SEGMENTS = 3       # jerk is averaged over these, a single one mostly shows the rounding to whole steps
 AXES = 'XYZ'
 CURVES = (('Position', 'mm', '#f47230'), ('Velocity', 'mm/s', '#257de0'),

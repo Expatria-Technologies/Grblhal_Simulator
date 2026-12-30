@@ -21,6 +21,9 @@ if(JERK_CONTROL)
     add_compile_definitions(ENABLE_JERK_ACCELERATION=1)
 endif()
 
+# Rotated coordinate systems (G10 L2 R), as in the firmware for the boards
+add_compile_definitions(ROTATION_ENABLE=1)
+
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/.. simulator)
 
 target_sources(grblHAL_sim PRIVATE
