@@ -442,6 +442,29 @@ def keepout_edge(m):
 
 
 @test
+def keepout_diagonal(m):
+    """A diagonal jog into the keepout also stops at the end of the other axes"""
+    m.ready()
+    for z in (-600, 50): # steep, to stop before the toolsetter
+        m.ok('G53 G0 Z-50', 'G53 G0 X-300 Y-60', 'G4 P0', f'$J=G53 G90 X-30 Z{z} F5000')
+        time.sleep(0.2)
+        m.wait(lambda s: s['state'] == 'Idle')
+        x, _, height = m.state['p']
+        assert -160.1 < height < 0.1 and x < -59.4, f'the jog to Z{z} went to X{x} Z{height}'
+    m.no_crash()
+
+
+@test
+def keepout_probe(m):
+    """Probing with the keepout on and probe moves limited to the travel ($65=2)"""
+    m.ready()
+    m.ok('$65=2', 'G53 G0 X-100 Y-20', 'G53 G0 Z-50', 'G4 P0', 'G91 G38.3 Z-5 F500', 'G90')
+    answer = m.do('G91 G38.3 X60 F500')
+    assert answer == 'ALARM:2', f'a probe move into the keepout: {answer}'
+    m.no_crash()
+
+
+@test
 def inside_zone(m):
     """M6 and carousel homing are refused inside the keepout zone, also in inches and with the limits swapped"""
     m.do('$684=0')
