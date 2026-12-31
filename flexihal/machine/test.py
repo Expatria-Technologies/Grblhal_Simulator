@@ -251,10 +251,11 @@ def altmill_fetch(m):
 def program(m):
     """demo.nc: three tools in one program"""
     m.ready()
+    before = len(m.output) # without homing, the first line was refused
     assert m.do('$F=demo.nc') == 'ok'
     m.wait(lambda s: s['tool'] == 3 and s['rpm'], 200)
     m.wait(lambda s: s['state'] == 'Idle' and not s['rpm'], 200)
-    assert not [line for line in m.output if line.startswith(('error', 'ALARM'))], m.output[-10:]
+    assert not [line for line in m.output[before:] if line.startswith(('error', 'ALARM'))], m.output[-10:]
     m.no_crash()
 
 
@@ -286,9 +287,16 @@ def not_homed(m):
 
 
 @test
-def startup(m):
-    """The startup line runs P200, which homes the carousel"""
-    assert m.state['carousel']['homed'], 'the carousel is not homed'
+def homing_required(m):
+    """Jogs and $X are refused until the machine is homed, then a jog stops at the keepout"""
+    x = m.state['p'][0]
+    assert m.do('$J=G91 X10 F1000') == 'error:8'
+    assert m.do('$X') == 'error:46'
+    assert m.state['p'][0] == x and not m.state['carousel']['homed']
+    m.ready()
+    m.ok('$J=G91 X900 F8000')
+    m.wait(lambda s: s['state'] == 'Idle' and abs(s['p'][0] + 60) < 0.1, 20)
+    m.no_crash()
 
 
 @test
