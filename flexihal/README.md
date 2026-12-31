@@ -93,7 +93,7 @@ own, copy them to `billmill/sd` or upload them with the sender.
 
 | | |
 | --- | --- |
-| Travel | X 620, Y 320, Z 160 mm. X homes at the left, away from the carousel, so home is X-618 Y-2 Z-2. Hard limits are off (`$21=0`), as the macros go to Z0, where the switch is. The table moves in Y. The carousel and the toolsetter are on the frame, so they are reached from any Y |
+| Travel | X 620, Y 320, Z 160 mm. X homes at the left, away from the carousel, so home is X-618 Y-2 Z-2. Homing is required after a start (`$22=7`): until then jogs are refused, and `$X` too, with error 46. A machine folder made before this keeps `$22=3`: send `$22=7`, or start with `--reset`. Hard limits are off (`$21=0`), as the macros go to Z0, where the switch is. The table moves in Y. The carousel and the toolsetter are on the frame, so they are reached from any Y |
 | Carousel | An upright wheel at the right end of X. T1 to T6, T10, T11 and T13 are in pockets 1 to 9, the probe T99 in pocket 14 |
 | Other tools | T12 and T14 in a drawer, to load by hand |
 | Toolsetter | At G59.3, X-140 |
@@ -149,7 +149,7 @@ show a problem of the macros or the plugin as they are now.
 
 ### What to try
 
-- **Homing**: the machine starts unlocked and can jog without homing, up to the limit switches. `$22=15` makes homing required after a start, `$X` is then refused with error 46. Also try a switch that is stuck on or off, under Sensors. The other end of X and Y trips the hard limit with `$20=0`.
+- **Homing**: the AltMill starts unlocked and can jog without homing, up to the limit switches. `$22=15` makes homing required after a start, `$X` is then refused with error 46. The Bill Mill is set up this way. Also try a switch that is stuck on or off, under Sensors. The other end of X and Y trips the hard limit with `$20=0`.
 - **Drawbar and tool detection**: a tool change without air, or with a tool taken out of its pocket under Tools.
   A sensor that is stuck. `M3` with the drawbar open, or the drawbar button while the spindle turns.
 - **Loading by hand**: `T12 M6` waits. Press the drawbar button, choose Spindle for T12 under Tools, release the
